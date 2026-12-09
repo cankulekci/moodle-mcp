@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="moodle-mcp">
+  <rect width="1200" height="630" fill="#0b1220"/>
+  <rect x="70" y="70" width="1060" height="490" rx="24" fill="#111c33"/>
+  <rect x="70" y="70" width="1060" height="8" rx="4" fill="#3b82f6"/>
+  <text x="120" y="185" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" fill="#f8fafc">moodle-mcp</text>
+  <text x="120" y="240" font-family="Arial, Helvetica, sans-serif" font-size="30" fill="#cbd5e1">Your Moodle, as tools an agent can use</text>
+  <text x="120" y="282" font-family="Arial, Helvetica, sans-serif" font-size="24" fill="#94a3b8">RWTHmoodle by default · read-only MCP tools · your own token</text>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#e2e8f0">
+    <rect x="120" y="318" width="210" height="44" rx="22" fill="#1e293b"/>
+    <text x="145" y="348">Claude Code</text>
+    <rect x="350" y="318" width="140" height="44" rx="22" fill="#1e293b"/>
+    <text x="375" y="348">Codex</text>
+    <rect x="510" y="318" width="190" height="44" rx="22" fill="#1e293b"/>
+    <text x="535" y="348">Antigravity</text>
+  </g>
+  <rect x="120" y="400" width="960" height="92" rx="14" fill="#0b1220"/>
+  <text x="145" y="440" font-family="Consolas, monospace" font-size="24" fill="#7dd3fc">uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</text>
+  <text x="145" y="474" font-family="Consolas, monospace" font-size="24" fill="#e2e8f0">moodle-mcp-token</text>
+  <text x="120" y="532" font-family="Arial, Helvetica, sans-serif" font-size="20" fill="#64748b">Not affiliated with RWTH or Moodle · MIT</text>
+</svg>

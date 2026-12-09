@@ -1,3 +1,5 @@
+![moodle-mcp](docs/banner.svg)
+
 # moodle-mcp
 
 A local MCP server that lets an agent work with your Moodle (default: **RWTHmoodle**,
@@ -30,8 +32,8 @@ Read .agents/skills/moodle-setup/SKILL.md and follow it for this client
 Needs [uv](https://docs.astral.sh/uv/). One install, then the token helper. Do not put the token in the MCP config.
 
 ```bash
-uv tool install "git+https://github.com/cankulekci/moodle-mcp"
-moodle-mcp-token          # macOS: Keychain. SSO opens your default browser.
+uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
+moodle-mcp-token          # macOS: Keychain, SSO callback in your default browser.
 moodle-mcp-token --check
 ```
 
@@ -65,11 +67,13 @@ Start a new chat, then ask for `whoami`.
 
 ### Update
 
+Installs pin a release tag, so updating means installing the new tag. The MCP registration and the token stay.
+
 ```bash
-uv tool upgrade moodle-mcp
+uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
 ```
 
-That pulls the latest GitHub commit into the same command. The MCP registration and the token stay. Start a new chat so the client restarts the server. You do not reinstall, and you do not log in again.
+Replace `v0.1.1` with the latest tag from [Releases](https://github.com/cankulekci/moodle-mcp/releases). Start a new chat so the client restarts the server. You do not re-register, and you do not log in again. If you forked and track `main`, `uv tool upgrade moodle-mcp` still works for that install.
 
 ## Getting the token (you do this yourself, and your password never goes through this tool)
 
@@ -124,7 +128,12 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `attendance_status(course_id?)` | Attendance activities and, when the token allows it, whether each session was marked |
 | `notifications(days=14, unread_only)` | Moodle popup notifications (not the same as forum announcements) |
 | `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or downloaded to the cache. Scans come back empty |
-| `mensa(which="academica", day?)` | Studierendenwerk menu, not Moodle. `academica`, `ahorn`, `vita`, `bayernallee`, `eupener`, `juelich`, `kmac`, `suedpark`, `templergraben`, to-go spots, or `all`. Student price included |
+
+### Extras (not Moodle)
+
+| Tool | What it does |
+|---|---|
+| `mensa(which="academica", day?)` | Studierendenwerk Aachen menu from its public page. `academica`, `ahorn`, `vita`, `bayernallee`, `eupener`, `juelich`, `kmac`, `suedpark`, `templergraben`, to-go spots, or `all`. Student price included. The page structure can change without notice |
 
 ### Filing layout (`file_new_material`)
 
@@ -193,3 +202,5 @@ Full Disk Access, or run `moodle-sync` yourself in a terminal instead of via lau
 ```bash
 uv run pytest -q    # offline tests (classification, filing, token decoding, no-overwrite)
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). Not on PyPI yet; install from a tagged git ref.

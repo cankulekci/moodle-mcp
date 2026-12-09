@@ -222,6 +222,12 @@ def test_action_events_pages_until_short():
     assert calls == [0, 50]
 
 
+def test_user_agent_uses_package_version():
+    from moodle_mcp.client import USER_AGENT, VERSION
+    assert USER_AGENT.startswith(f"moodle-mcp/{VERSION}")
+    assert VERSION.count(".") >= 1
+
+
 def test_mensa_parse_and_alias():
     from moodle_mcp.mensa import parse_menu, resolve
     assert resolve("Academica")[0] == "academica"

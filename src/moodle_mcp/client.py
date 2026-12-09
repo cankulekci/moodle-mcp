@@ -20,7 +20,16 @@ import httpx
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
-USER_AGENT = "moodle-mcp/0.1 (+local MCP server)"
+def _package_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("moodle-mcp")
+    except Exception:
+        return "0.1.1"
+
+
+VERSION = _package_version()
+USER_AGENT = f"moodle-mcp/{VERSION} (+local MCP server)"
 
 
 class MoodleError(RuntimeError):

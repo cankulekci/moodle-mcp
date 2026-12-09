@@ -1,14 +1,34 @@
 [project]
 name = "moodle-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local MCP server for RWTHmoodle (Moodle Web Services REST API)"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Can Kulekci" }]
+keywords = ["moodle", "mcp", "model-context-protocol", "claude-code", "codex", "antigravity", "rwth"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Education",
+]
+
 dependencies = [
     "mcp>=2.3",
     "httpx>=0.28",
     "pypdf>=5",
 ]
+
+[project.urls]
+Homepage = "https://cankulekci.github.io/moodle-mcp/"
+Repository = "https://github.com/cankulekci/moodle-mcp"
+Issues = "https://github.com/cankulekci/moodle-mcp/issues"
+Changelog = "https://github.com/cankulekci/moodle-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 moodle-mcp = "moodle_mcp.server:main"

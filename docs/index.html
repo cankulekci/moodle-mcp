@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moodle-mcp — local Moodle MCP server</title>
+<meta name="description" content="Local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity.">
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b1220; color: #e2e8f0; }
+  main { max-width: 880px; margin: 0 auto; padding: 40px 20px 64px; }
+  img.banner { width: 100%; height: auto; border-radius: 12px; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; }
+  pre { background: #111c33; padding: 16px; border-radius: 10px; overflow-x: auto; }
+  a { color: #7dd3fc; }
+  .meta { color: #94a3b8; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="banner" src="banner.svg" alt="moodle-mcp banner">
+  <h1>moodle-mcp</h1>
+  <p>A local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity. MCP tools are read-only on Moodle; downloads go to your disk and never overwrite files.</p>
+  <h2>Install</h2>
+  <pre>uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
+moodle-mcp-token</pre>
+  <h2>Update</h2>
+  <pre>uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
+  <p>Replace the tag with the latest release. The registration and token stay.</p>
+  <p><a href="https://github.com/cankulekci/moodle-mcp">GitHub repository</a> ·
+     <a href="https://github.com/cankulekci/moodle-mcp/blob/main/README.md">README</a> ·
+     <a href="https://github.com/cankulekci/moodle-mcp/releases/latest">Latest release</a></p>
+  <p class="meta">Not affiliated with RWTH Aachen University or Moodle Pty Ltd. MIT licensed.</p>
+</main>
+</body>
+</html>

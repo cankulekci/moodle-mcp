@@ -33,8 +33,8 @@ Typical flow: list_courses -> course_contents(course_id) -> download_files or
 file_new_material (dry_run first, then dry_run=false). Course ids come from
 list_courses. Times are local (Europe/Berlin).
 Also: course_pages / course_links (HTML pages, Dynexite, Opencast, Zoom, Jupyter),
-quiz_status, vpl_status, attendance_status, notifications, calendar (all future events),
-mensa (Studierendenwerk menu, not Moodle), read_material (PDF/text
+quiz_status, vpl_status, attendance_status, notifications, calendar (all future events).
+Extra, not Moodle: mensa (Studierendenwerk menu; public HTML, may change). read_material (PDF/text
 of a downloaded or Moodle file). Help-desk enrolments are hidden unless include_hubs."""
 
 mcp = MCPServer("moodle", instructions=INSTRUCTIONS)
