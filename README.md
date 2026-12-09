@@ -124,8 +124,8 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `course_pages(course_id, cmid?)` | HTML page activities as plain text (Aufgabenstellung pages) |
 | `course_links(course_id)` | External links (url/LTI/Opencast), tagged for RWTH hosts: Opencast, Dynexite, Zoom, Jupyter, Git, Sciebo, RWTHonline |
 | `quiz_status(course_id?, only_pending)` | Never started / in progress / finished, best grade, open–close window. Does not open an attempt |
-| `vpl_status(course_id?)` | VPL due date, submitted or not, grade and a short evaluation. No source code. Falls back to the course-page entry if `mod_vpl_*` is not on the token |
-| `attendance_status(course_id?)` | Attendance activities and, when the token allows it, whether each session was marked |
+| `vpl_status(course_id?)` | VPL activities with due dates. Submitted or not, grade and a short evaluation only when the token has `mod_vpl_*`; RWTHmoodle's mobile token currently does not, so there you get the activity list. No source code |
+| `attendance_status(course_id?)` | Attendance activities. Marked sessions only when the token has `mod_attendance_get_sessions`; RWTHmoodle's currently does not |
 | `notifications(days=14, unread_only)` | Moodle popup notifications (not the same as forum announcements) |
 | `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or downloaded to the cache. Scans come back empty |
 

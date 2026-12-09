@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .client import MoodleClient, place_file_no_overwrite, sha256_file, strip_query
+from .client import MoodleClient, MoodleError, place_file_no_overwrite, sha256_file, strip_query
 from .config import cache_dir, state_dir
 from .util import fold, html_to_text, nfc, safe_name
 
@@ -294,7 +294,8 @@ def collect_candidates(
     # assignment sheets are often attached to the assignment itself
     try:
         res = client.call("mod_assign_get_assignments", courseids=[course_id])
-    except Exception:
+    except MoodleError:
+        # no assignment access: course files are still filed, only attached sheets are missing
         res = {"courses": []}
     seen = {c.key for c in out}
     for course in res.get("courses", []):

@@ -178,7 +178,7 @@ def _deadlines(client: MoodleClient, hours: int, already: set[int] | None = None
 def _client() -> tuple[MoodleClient | None, str | None]:
     token, _src = config.find_token()
     if not token:
-        return None, f"no_token: run `uv run --directory {config.PROJECT_DIR} moodle-mcp-token`"
+        return None, "no_token: run `moodle-mcp-token` in a terminal"
     client = MoodleClient(config.moodle_url(), token)
     try:
         client.site_info()
@@ -520,17 +520,29 @@ def open_file(fileurl: str, course_id: int, filename: str) -> dict:
 
 # --- launchd -------------------------------------------------------------------
 
-def install(every_minutes: int) -> None:
+def _sync_command() -> list[str]:
+    """How launchd should start moodle-sync: the installed entry point, else uv run in a checkout."""
+    beside = Path(sys.executable).parent / "moodle-sync"
+    if beside.is_file():
+        return [str(beside)]
+    found = shutil.which("moodle-sync")
+    if found:
+        return [found]
     uv = shutil.which("uv") or str(Path("~/.local/bin/uv").expanduser())
+    return [uv, "run", "--quiet", "--directory", str(config.PROJECT_DIR), "moodle-sync"]
+
+
+def install(every_minutes: int) -> None:
+    command = _sync_command()
     log = config.state_dir() / "launchd.log"
     plist = {
         "Label": LABEL,
-        "ProgramArguments": [uv, "run", "--quiet", "--directory", str(config.PROJECT_DIR), "moodle-sync"],
+        "ProgramArguments": command,
         "StartInterval": every_minutes * 60,
         "RunAtLoad": True,
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
-        "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:" + str(Path(uv).parent)},
+        "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:" + str(Path(command[0]).parent)},
         "ProcessType": "Background",
     }
     PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)

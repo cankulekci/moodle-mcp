@@ -7,8 +7,6 @@ Writes to Moodle happen only in submit() and reply(). Call those only after the 
 from __future__ import annotations
 
 import html
-import re
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 

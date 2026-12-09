@@ -28,7 +28,6 @@ import re
 import secrets
 import sys
 import webbrowser
-from pathlib import Path
 from urllib.parse import unquote
 
 import httpx
@@ -112,8 +111,8 @@ def method_sso(url: str, no_browser: bool) -> str:
     if not no_browser:
         try:
             webbrowser.open(launch)
-        except Exception:
-            pass
+        except webbrowser.Error:
+            print("  (could not open a browser; open the link above yourself)")
     for _ in range(3):
         pasted = getpass.getpass("moodlemobile://token=… link: ")
         try:

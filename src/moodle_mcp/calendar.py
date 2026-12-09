@@ -9,6 +9,10 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
+from mcp.server.mcpserver.exceptions import ToolError
+
+from .client import MoodleError
+
 Call = Callable[..., Any]
 
 # RWTHonline timetable imports: "Höhere Mathematik 1 [VO]", "… [UE]" …
@@ -48,11 +52,12 @@ def action_events(call: Call, start: int, end: int | None = None, course_id: int
 
 
 def group_ids(call: Call, course_ids: list[int]) -> list[int]:
+    """Groups the user is in. A course that refuses the call just contributes no group events."""
     ids: list[int] = []
     for cid in course_ids:
         try:
             res = call("core_group_get_course_user_groups", courseid=cid) or {}
-        except Exception:
+        except (MoodleError, ToolError):
             continue
         ids += [g["id"] for g in res.get("groups") or [] if g.get("id")]
     return ids

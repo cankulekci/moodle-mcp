@@ -27,7 +27,7 @@ def _package_version() -> str:
             return version(dist)
         except PackageNotFoundError:
             continue
-    return "0.1.2"
+    return "0.1.3"
 
 
 VERSION = _package_version()

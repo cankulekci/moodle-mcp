@@ -33,6 +33,15 @@ _DIET = {
 }
 
 
+class MenuFormatChanged(RuntimeError):
+    """The page loaded but its structure is not the one parse_menu understands."""
+
+
+def page_looks_like_menu(html: str) -> bool:
+    """The canteen picker or the day tabs are on every menu page, open or closed."""
+    return 'name="msp_mensa"' in html or "msp-tab-list" in html or "msp-gericht" in html
+
+
 def resolve(which: str) -> tuple[str, str, str]:
     key = (which or "academica").strip().lower().replace("ü", "ue").replace("ä", "ae").replace("ö", "oe")
     key = key.replace("straße", "").replace("strasse", "").replace(" ", "").replace("-", "")
@@ -107,6 +116,10 @@ def fetch_menu(which: str = "academica", day: str | None = None, timeout: float 
     url = f"{MENUS}?msp_mensa={cid}&msp_day={day}"
     r = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True)
     r.raise_for_status()
+    if not page_looks_like_menu(r.text):
+        raise MenuFormatChanged(
+            "the Studierendenwerk page no longer has the menu markup this tool reads; check the page directly: " + url
+        )
     dishes = parse_menu(r.text)
     return {
         "canteen": name,

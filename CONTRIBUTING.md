@@ -11,7 +11,7 @@ uv sync
 uv run pytest -q
 ```
 
-Tests are offline. Do not add a test that needs a real Moodle account or a token.
+Tests are offline. Do not add a test that needs a real Moodle account or a token. CI runs `pyflakes` and the tests on Ubuntu and macOS for every push (`.github/workflows/tests.yml`).
 
 ## Rules
 

@@ -1,0 +1,166 @@
+"""Offline tests for the status tools and the server wiring. No network, no token."""
+
+import time
+
+import pytest
+
+from moodle_mcp import activities
+from moodle_mcp.client import MoodleError
+
+NOW = int(time.time())
+
+
+class FakeMoodle:
+    """Answers the web service calls the status tools make. Records every call."""
+
+    base_url = "https://moodle.example.org"
+    userid = 7
+
+    def __init__(self, functions, answers):
+        self.functions = set(functions)
+        self.answers = answers
+        self.calls = []
+
+    def has_function(self, name):
+        return name in self.functions
+
+    def call(self, fn, **kw):
+        self.calls.append((fn, kw))
+        answer = self.answers.get(fn)
+        if answer is None:
+            raise AssertionError(f"unexpected call {fn}")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(**kw) if callable(answer) else answer
+
+
+COURSES = [{"id": 1, "shortname": "GIN", "fullname": "Grundgebiete", "enddate": NOW + 86400 * 90}]
+
+
+def test_quiz_status_states_and_pending_filter():
+    attempts = {
+        11: {"attempts": [{"state": "finished"}]},
+        12: {"attempts": [{"state": "inprogress"}]},
+        13: {"attempts": []},
+    }
+    fake = FakeMoodle(
+        {"mod_quiz_get_quizzes_by_courses", "mod_quiz_get_user_attempts", "mod_quiz_get_user_best_grade"},
+        {
+            "core_enrol_get_users_courses": COURSES,
+            "mod_quiz_get_quizzes_by_courses": {"quizzes": [
+                {"id": 11, "coursemodule": 101, "course": 1, "name": "Q done", "grade": 10, "timeclose": NOW + 3600},
+                {"id": 12, "coursemodule": 102, "course": 1, "name": "Q open", "grade": 10, "timeclose": NOW + 7200},
+                {"id": 13, "coursemodule": 103, "course": 1, "name": "Q new", "grade": 10, "timeclose": NOW + 9000},
+            ]},
+            "mod_quiz_get_user_attempts": lambda quizid, status: attempts[quizid],
+            "mod_quiz_get_user_best_grade": lambda quizid: {"hasgrade": quizid == 11, "grade": 8.5},
+        },
+    )
+    res = activities.quiz_status(fake)
+    by_name = {q["name"]: q for q in res["quizzes"]}
+    assert by_name["Q done"]["state"] == "finished" and by_name["Q done"]["best_grade"] == 8.5
+    assert by_name["Q open"]["state"] == "inprogress"
+    assert by_name["Q new"]["state"] == "never"
+    pending = activities.quiz_status(fake, only_pending=True)
+    assert {q["name"] for q in pending["quizzes"]} == {"Q open", "Q new"}
+    # it never starts or saves an attempt
+    assert not any(fn.startswith(("mod_quiz_start", "mod_quiz_process", "mod_quiz_save")) for fn, _ in fake.calls)
+
+
+def test_quiz_status_reports_missing_function_instead_of_empty():
+    fake = FakeMoodle(set(), {"core_enrol_get_users_courses": COURSES})
+    res = activities.quiz_status(fake)
+    assert res["ok"] is False and "not granted" in res["error"]
+
+
+def _course_with(modname, cmid=201, instance=5, dates=None):
+    return [{"name": "Woche 3", "modules": [
+        {"id": cmid, "modname": modname, "instance": instance, "name": f"{modname} 3", "dates": dates or []},
+    ]}]
+
+
+def test_vpl_status_submitted_without_source_code():
+    fake = FakeMoodle(
+        {"mod_vpl_info", "mod_vpl_open"},
+        {
+            "core_enrol_get_users_courses": COURSES,
+            "core_course_get_contents": _course_with("vpl", dates=[{"label": "Due:", "timestamp": NOW + 86400}]),
+            "mod_vpl_info": {"name": "VPL 3", "shortdescription": "Sort", "reqpassword": 0, "reqfiles": [{"name": "main.c"}]},
+            "mod_vpl_open": {"files": [{"name": "main.c", "data": "int main(){secret}"}], "grade": "9 / 10",
+                             "evaluation": "<p>All tests passed</p>"},
+        },
+    )
+    res = activities.vpl_status(fake)
+    row = res["activities"][0]
+    assert row["submitted"] is True and row["submitted_files"] == ["main.c"]
+    assert row["grade"] == "9 / 10" and "All tests passed" in row["evaluation"]
+    assert row.get("due")
+    assert "secret" not in repr(res)
+
+
+def test_vpl_status_without_webservice_lists_course_entry():
+    fake = FakeMoodle(set(), {
+        "core_enrol_get_users_courses": COURSES,
+        "core_course_get_contents": _course_with("vpl"),
+    })
+    res = activities.vpl_status(fake)
+    assert res["webservice"] is False
+    assert res["activities"][0]["name"] == "vpl 3"
+    assert "not on this token" in res["activities"][0]["note"]
+
+
+def test_attendance_marked_and_missing_function():
+    contents = _course_with("attendance", cmid=301, instance=9)
+    granted = FakeMoodle({"mod_attendance_get_sessions"}, {
+        "core_enrol_get_users_courses": COURSES,
+        "core_course_get_contents": contents,
+        "mod_attendance_get_sessions": [
+            {"id": 1, "sessdate": NOW - 86400, "attendance_log": [{"statusid": 3}]},
+            {"id": 2, "sessdate": NOW + 86400},
+        ],
+    })
+    res = activities.attendance_status(granted)
+    sessions = {s["session_id"]: s for s in res["sessions"]}
+    assert sessions[1]["marked"] is True and sessions[1]["past"] is True
+    assert "marked" not in sessions[2]
+    refused = FakeMoodle(set(), {"core_enrol_get_users_courses": COURSES, "core_course_get_contents": contents})
+    res2 = activities.attendance_status(refused)
+    assert res2["webservice"] is False and res2["activities"][0]["cmid"] == 301
+
+
+def test_group_ids_skips_refusing_course_but_not_bugs():
+    from moodle_mcp.calendar import group_ids
+
+    def call(fn, courseid):
+        if courseid == 2:
+            raise MoodleError("nope", "accessexception")
+        if courseid == 3:
+            raise KeyError("a real bug")
+        return {"groups": [{"id": 40 + courseid}]}
+
+    assert group_ids(call, [1, 2]) == [41]
+    with pytest.raises(KeyError):
+        group_ids(call, [3])
+
+
+def test_mensa_distinguishes_closed_from_changed_page():
+    from moodle_mcp.mensa import page_looks_like_menu, parse_menu
+    closed = '<select class="msp-mensa-select" name="msp_mensa"></select><ul class="msp-tab-list"></ul>'
+    assert page_looks_like_menu(closed) and parse_menu(closed) == []
+    assert not page_looks_like_menu("<html><body>Wartungsarbeiten</body></html>")
+
+
+def test_server_registers_every_tool_once():
+    from moodle_mcp.server import mcp
+    names = set(mcp._tool_manager._tools)
+    assert len(names) == 21
+    assert {"whoami", "calendar", "vpl_status", "attendance_status", "mensa", "read_material"} <= names
+
+
+def test_launchd_uses_installed_entry_point(tmp_path, monkeypatch):
+    from moodle_mcp import sync
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "moodle-sync").write_text("#!/bin/sh\n")
+    monkeypatch.setattr(sync.sys, "executable", str(bindir / "python"))
+    assert sync._sync_command() == [str(bindir / "moodle-sync")]

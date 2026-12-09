@@ -4,10 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.3] - 2026-12-09
+
+### Fixed
+- Error messages and `moodle-sync --install` pointed at `uv run --directory <checkout>`, which does not exist for a `uv tool install`. They now use the installed `moodle-mcp-token` / `moodle-sync` commands.
+- `mensa` raises an error when the Studierendenwerk page changes shape, instead of returning an empty menu. An empty list now only means no menu that day.
+- Narrower exception handling: a real bug in group lookup or assignment filing is no longer swallowed.
 
 ### Changed
-- Install and update instructions now use the PyPI name: `uv tool install rwth-moodle-mcp`, `uv tool upgrade rwth-moodle-mcp`.
+- `server.py` split into `app.py` and `tools_courses`, `tools_calendar`, `tools_coursework`, `tools_extras`. Tool names and behaviour are unchanged.
+- Install and update instructions use the PyPI name: `uv tool install rwth-moodle-mcp`, `uv tool upgrade rwth-moodle-mcp`.
+
+### Added
+- CI: tests and pyflakes on Ubuntu and macOS for every push; publishing to PyPI waits for them and checks that the tag matches the version.
+- Offline tests for `quiz_status`, `vpl_status`, `attendance_status`, group lookup, the canteen page check, tool registration, and the launchd command.
 
 ## [0.1.2] - 2026-12-09
 
