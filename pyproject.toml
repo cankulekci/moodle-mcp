@@ -1,6 +1,6 @@
 [project]
-name = "moodle-mcp"
-version = "0.1.1"
+name = "rwth-moodle-mcp"
+version = "0.1.2"
 description = "Local MCP server for RWTHmoodle (Moodle Web Services REST API)"
 readme = "README.md"
 requires-python = ">=3.12"

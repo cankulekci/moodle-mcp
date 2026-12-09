@@ -30,4 +30,4 @@ Tests are offline. Do not add a test that needs a real Moodle account or a token
 3. Tag `vX.Y.Z` and publish a GitHub release with those notes.
 4. Install instructions pin that tag: `git+https://github.com/cankulekci/moodle-mcp@vX.Y.Z`.
 
-Not on PyPI yet. Install from the tagged git ref until a trusted-publishing release is configured.
+PyPI: the distribution is `rwth-moodle-mcp` (`moodle-mcp` is taken on PyPI). Publishing uses trusted publishing — no token stored in the repo. One-time setup lives on PyPI under Account settings → Publishing (pending publisher: owner `cankulekci`, repo `moodle-mcp`, workflow `publish.yml`, environment `pypi`). Cutting a GitHub release runs `.github/workflows/publish.yml` and uploads to PyPI.

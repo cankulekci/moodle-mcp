@@ -21,11 +21,13 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 def _package_version() -> str:
-    try:
-        from importlib.metadata import version
-        return version("moodle-mcp")
-    except Exception:
-        return "0.1.1"
+    from importlib.metadata import PackageNotFoundError, version
+    for dist in ("rwth-moodle-mcp", "moodle-mcp"):
+        try:
+            return version(dist)
+        except PackageNotFoundError:
+            continue
+    return "0.1.2"
 
 
 VERSION = _package_version()

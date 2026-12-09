@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-09
+
+### Changed
+- Distribution renamed to `rwth-moodle-mcp` for PyPI (`moodle-mcp` is taken there). The import package stays `moodle_mcp`, and all commands keep their names.
+
+### Added
+- PyPI trusted-publishing workflow (`.github/workflows/publish.yml`).
+
 ## [0.1.1] - 2026-12-09
 
 ### Changed
