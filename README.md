@@ -17,7 +17,7 @@ MIT licensed.
 
 ### Tell the agent
 
-Paste this into Claude Code, Codex, or Antigravity. The agent clones the repo, starts the token helper in your terminal, and registers the server. Your password never goes into the chat.
+Paste this into Claude Code, Codex, or Antigravity. The agent installs the tool, starts the token helper in your terminal, and registers the server. Your password never goes into the chat.
 
 ```text
 Set up Moodle from https://github.com/cankulekci/moodle-mcp.
@@ -27,51 +27,49 @@ Read .agents/skills/moodle-setup/SKILL.md and follow it for this client
 
 ### By hand
 
+Needs [uv](https://docs.astral.sh/uv/). One install, then the token helper. Do not put the token in the MCP config.
+
 ```bash
-git clone https://github.com/cankulekci/moodle-mcp.git
-cd moodle-mcp
-uv sync
-uv run moodle-mcp-token          # macOS: Keychain. SSO opens your default browser.
-uv run moodle-mcp-token --check
+uv tool install "git+https://github.com/cankulekci/moodle-mcp"
+moodle-mcp-token          # macOS: Keychain. SSO opens your default browser.
+moodle-mcp-token --check
 ```
 
-On macOS the token goes to the Keychain. Elsewhere the helper writes `.env` unless you pass `--store`. Do not put the token in the MCP config.
+On macOS the token goes to the Keychain. Elsewhere it goes to `~/.config/moodle-mcp/.env`, which an upgrade does not delete. Register the installed command, not a git checkout:
 
 ```bash
-ROOT="$(pwd)"
+BIN="$(uv tool dir --bin)/moodle-mcp"
 ```
 
 Claude Code:
 
 ```bash
-claude mcp add --scope user moodle -- uv run --directory "$ROOT" moodle-mcp
+claude mcp add --scope user moodle -- "$BIN"
 ```
 
 Codex:
 
 ```bash
-codex mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+codex mcp add moodle -- "$BIN"
 ```
 
-Antigravity (`agy`, or `~/.gemini/config/mcp_config.json`):
+Antigravity:
 
 ```bash
-agy mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+agy mcp add moodle -- "$BIN"
 ```
 
-```json
-{
-  "mcpServers": {
-    "moodle": {
-      "command": "uv",
-      "args": ["run", "--directory", "ROOT", "moodle-mcp"],
-      "timeoutSeconds": 180
-    }
-  }
-}
-```
+Or `~/.gemini/config/mcp_config.json`, with the same absolute path in `command` and `"timeoutSeconds": 180`.
 
 Start a new chat, then ask for `whoami`.
+
+### Update
+
+```bash
+uv tool upgrade moodle-mcp
+```
+
+That pulls the latest GitHub commit into the same command. The MCP registration and the token stay. Start a new chat so the client restarts the server. You do not reinstall, and you do not log in again.
 
 ## Getting the token (you do this yourself, and your password never goes through this tool)
 
@@ -89,7 +87,7 @@ official Moodle app uses. The helper offers three methods:
 ```bash
 uv run moodle-mcp-token                   # auto: sso on RWTH
 uv run moodle-mcp-token --method paste
-uv run moodle-mcp-token --store dotenv    # write .env (chmod 600, gitignored) instead of the Keychain
+uv run moodle-mcp-token --store dotenv    # ~/.config/moodle-mcp/.env (chmod 600) instead of the Keychain
 uv run moodle-mcp-token --forget          # delete it from the Keychain
 ```
 

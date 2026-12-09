@@ -19,32 +19,30 @@ Use the client you are running in:
 
 If the user named one, use that one. If they said all three, register all three that are installed. Skip a missing CLI and say so.
 
-## 1. Get the code
+## 1. Install the tool
 
-If this skill is already inside a checkout of `cankulekci/moodle-mcp`, that directory is `ROOT`. Otherwise:
+Do not clone a checkout for the user. Install the command with uv so a later update is one line.
 
-```bash
-git clone https://github.com/cankulekci/moodle-mcp.git ~/moodle-mcp
-```
-
-`ROOT` is the absolute path of that checkout. Install uv if `uv` is not on `PATH` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Then:
+Install uv if `uv` is not on `PATH` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Then:
 
 ```bash
-uv sync --directory "$ROOT"
+uv tool install "git+https://github.com/cankulekci/moodle-mcp"
 ```
+
+The binary is `$(uv tool dir --bin)/moodle-mcp`. Call that path `BIN`. Use `BIN` in every registration below so a GUI app can find it. Do not register `uv run --directory`.
 
 ## 2. Token, in the user's terminal
 
 Check first:
 
 ```bash
-uv run --directory "$ROOT" moodle-mcp-token --check
+moodle-mcp-token --check
 ```
 
 If that prints `OK`, skip login. If not, start the helper in a terminal the user can see and type into. Do not pipe a password into it.
 
 ```bash
-uv run --directory "$ROOT" moodle-mcp-token
+moodle-mcp-token
 ```
 
 On macOS and an SSO site this opens the user's default browser. They sign in there and allow the “open moodle-mcp” prompt if the browser asks. Wait until the helper prints that the token was stored. If capture fails, or the machine is not macOS, rerun with `--no-browser` and tell the user to paste the launch link into that same terminal, not into the chat.
@@ -53,13 +51,13 @@ Then run `--check` again. Do not continue until it succeeds.
 
 ## 3. Register the server
 
-Use the absolute `ROOT`. The server reads the token from the Keychain or from `.env` in `ROOT`. Do not pass `MOODLE_TOKEN`.
+Use the absolute `BIN`. The server reads the token from the Keychain or from the tool's `.env`. Do not pass `MOODLE_TOKEN`.
 
 Claude Code, user scope:
 
 ```bash
 claude mcp remove --scope user moodle 2>/dev/null || true
-claude mcp add --scope user moodle -- uv run --directory "$ROOT" moodle-mcp
+claude mcp add --scope user moodle -- "$BIN"
 claude mcp list
 ```
 
@@ -67,14 +65,14 @@ Codex, user scope (`~/.codex/config.toml`):
 
 ```bash
 codex mcp remove moodle 2>/dev/null || true
-codex mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+codex mcp add moodle -- "$BIN"
 codex mcp list
 ```
 
 Antigravity, user scope (`~/.gemini/config/mcp_config.json`). Prefer the CLI:
 
 ```bash
-agy mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+agy mcp add moodle -- "$BIN"
 ```
 
 If `agy mcp add` is missing, merge this into `~/.gemini/config/mcp_config.json` without dropping other servers. Set `timeoutSeconds` to 180 so a slow course call is not cut off at a short client default. Codex's per-tool default is 60s; if a call times out, set `tool_timeout_sec = 180` under `[mcp_servers.moodle]` in `~/.codex/config.toml`.
@@ -83,15 +81,16 @@ If `agy mcp add` is missing, merge this into `~/.gemini/config/mcp_config.json` 
 {
   "mcpServers": {
     "moodle": {
-      "command": "uv",
-      "args": ["run", "--directory", "ROOT", "moodle-mcp"],
+      "command": "BIN",
       "timeoutSeconds": 180
     }
   }
 }
 ```
 
-Replace `ROOT` with the absolute path. Do not commit that file.
+Replace `BIN` with the absolute path. Do not commit that file.
+
+To update later, the user runs `uv tool upgrade moodle-mcp` and starts a new chat. Do not re-register unless `BIN` moved.
 
 ## 4. Prove it
 

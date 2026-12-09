@@ -150,7 +150,8 @@ def store(token: str, where: str, url: str) -> str:
     if where == "keychain":
         config.keychain_set(config.moodle_host(url), token)
         return f"macOS Keychain (service '{config.KEYCHAIN_SERVICE}', account '{config.moodle_host(url)}')"
-    path = config.PROJECT_DIR / ".env"
+    path = config.user_env_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
     lines = []
     if path.exists():
         lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if not ln.startswith(("MOODLE_TOKEN=", "MOODLE_URL="))]

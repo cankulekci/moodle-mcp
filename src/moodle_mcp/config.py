@@ -36,11 +36,18 @@ def _read_dotenv(path: Path) -> dict[str, str]:
     return values
 
 
+def user_env_path() -> Path:
+    """Token file that survives `uv tool upgrade`. Not inside the tool install."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "moodle-mcp"
+    return base / ".env"
+
+
 _DOTENV = _read_dotenv(PROJECT_DIR / ".env")
+_USER_DOTENV = _read_dotenv(user_env_path())
 
 
 def setting(name: str, default: str | None = None) -> str | None:
-    return os.environ.get(name) or _DOTENV.get(name) or default
+    return os.environ.get(name) or _DOTENV.get(name) or _USER_DOTENV.get(name) or default
 
 
 def moodle_url() -> str:
@@ -125,6 +132,8 @@ def find_token() -> tuple[str | None, str]:
         return os.environ["MOODLE_TOKEN"].strip(), "env MOODLE_TOKEN"
     if _DOTENV.get("MOODLE_TOKEN"):
         return _DOTENV["MOODLE_TOKEN"].strip(), f"{PROJECT_DIR / '.env'}"
+    if _USER_DOTENV.get("MOODLE_TOKEN"):
+        return _USER_DOTENV["MOODLE_TOKEN"].strip(), str(user_env_path())
     tok = keychain_get(moodle_host())
     if tok:
         return tok, f"macOS Keychain (service={KEYCHAIN_SERVICE}, account={moodle_host()})"
