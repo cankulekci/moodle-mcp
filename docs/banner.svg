@@ -41,7 +41,7 @@
   <g font-family="Consolas, monospace" font-size="23">
     <rect x="88" y="428" width="700" height="58" rx="12" fill="#0c1528" stroke="#22375e"/>
     <text x="116" y="465" fill="#4f8ff7">$</text>
-    <text x="144" y="465" fill="#eef3fb">uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</text>
+    <text x="144" y="465" fill="#eef3fb">uv tool install rwth-moodle-mcp</text>
   </g>
   <text x="90" y="560" font-family="Arial, Helvetica, sans-serif" font-size="20" fill="#7186a5">Claude Code · Codex · Antigravity&#160;&#160;|&#160;&#160;MIT · v0.1.1</text>
   <text x="90" y="592" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#55688a">Not affiliated with RWTH Aachen University or Moodle Pty Ltd.</text>

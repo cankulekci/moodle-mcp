@@ -4,13 +4,18 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Install and update instructions now use the PyPI name: `uv tool install rwth-moodle-mcp`, `uv tool upgrade rwth-moodle-mcp`.
+
 ## [0.1.2] - 2026-12-09
 
 ### Changed
 - Distribution renamed to `rwth-moodle-mcp` for PyPI (`moodle-mcp` is taken there). The import package stays `moodle_mcp`, and all commands keep their names.
 
 ### Added
-- PyPI trusted-publishing workflow (`.github/workflows/publish.yml`).
+- PyPI trusted-publishing workflow (`.github/workflows/publish.yml`). First release published to PyPI as `rwth-moodle-mcp` 0.1.2.
 
 ## [0.1.1] - 2026-12-09
 

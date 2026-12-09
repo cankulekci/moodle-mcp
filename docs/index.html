@@ -227,9 +227,9 @@
         <div class="terminal-bar">
           <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
           <span class="terminal-title">terminal</span>
-          <button class="copy-btn" type="button" aria-label="Copy install commands" data-copy="uv tool install &quot;git+https://github.com/cankulekci/moodle-mcp@v0.1.1&quot;&#10;moodle-mcp-token --check">Copy</button>
+          <button class="copy-btn" type="button" aria-label="Copy install commands" data-copy="uv tool install rwth-moodle-mcp&#10;moodle-mcp-token --check">Copy</button>
         </div>
-        <pre><span class="p">$</span> uv tool install <span class="s">"git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</span>
+        <pre><span class="p">$</span> uv tool install <span class="s">rwth-moodle-mcp</span>
 <span class="p">$</span> moodle-mcp-token        <span class="c"># SSO in your default browser (macOS)</span>
 <span class="ok">✓</span> Logged in. Token stored in Keychain. It was not printed.
 <span class="p">$</span> <span class="c"># then ask your agent: "what is due this week?"</span></pre>
@@ -275,11 +275,11 @@
           <div>
             <span class="n">1</span>
             <h3>Install the command</h3>
-            <p>Pinned to a release tag, so <code>uv tool upgrade</code> behaviour is predictable.</p>
+            <p>From PyPI. Updating later is the same one command, with <code>upgrade</code> instead of <code>install</code>.</p>
           </div>
           <div class="codebox">
             <div class="codebox-bar"><button class="copy-btn" type="button" data-copy-target="step1Cmd">Copy</button></div>
-            <pre id="step1Cmd">uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
+            <pre id="step1Cmd">uv tool install rwth-moodle-mcp</pre>
           </div>
         </div>
         <div class="step">
@@ -312,8 +312,8 @@ moodle-mcp-token --check</pre>
         </div>
       </div>
       <div class="update-strip">
-        <p><strong style="color:var(--ink)">Updating later?</strong> Install the new tag. Registration and token stay put — start a new chat and you are on the new version.</p>
-        <code>uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</code>
+        <p><strong style="color:var(--ink)">Updating later?</strong> One upgrade command. Registration and token stay put — start a new chat and you are on the new version.</p>
+        <code>uv tool upgrade rwth-moodle-mcp</code>
       </div>
     </section>
   </main>

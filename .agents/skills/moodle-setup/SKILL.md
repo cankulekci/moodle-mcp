@@ -26,7 +26,7 @@ Do not clone a checkout for the user. Install the command with uv so a later upd
 Install uv if `uv` is not on `PATH` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Then:
 
 ```bash
-uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
+uv tool install rwth-moodle-mcp
 ```
 
 The binary is `$(uv tool dir --bin)/moodle-mcp`. Call that path `BIN`. Use `BIN` in every registration below so a GUI app can find it. Do not register `uv run --directory`.
@@ -90,7 +90,7 @@ If `agy mcp add` is missing, merge this into `~/.gemini/config/mcp_config.json` 
 
 Replace `BIN` with the absolute path. Do not commit that file.
 
-To update later, install the latest release tag with `uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@vX.Y.Z"` (look the tag up on the Releases page) and start a new chat. Do not re-register unless `BIN` moved.
+To update later, the user runs `uv tool upgrade rwth-moodle-mcp` and starts a new chat. Do not re-register unless `BIN` moved.
 
 ## 4. Prove it
 

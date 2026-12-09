@@ -32,7 +32,7 @@ Read .agents/skills/moodle-setup/SKILL.md and follow it for this client
 Needs [uv](https://docs.astral.sh/uv/). One install, then the token helper. Do not put the token in the MCP config.
 
 ```bash
-uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
+uv tool install rwth-moodle-mcp
 moodle-mcp-token          # macOS: Keychain, SSO callback in your default browser.
 moodle-mcp-token --check
 ```
@@ -67,13 +67,13 @@ Start a new chat, then ask for `whoami`.
 
 ### Update
 
-Installs pin a release tag, so updating means installing the new tag. The MCP registration and the token stay.
+One command. The MCP registration and the token stay.
 
 ```bash
-uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
+uv tool upgrade rwth-moodle-mcp
 ```
 
-Replace `v0.1.1` with the latest tag from [Releases](https://github.com/cankulekci/moodle-mcp/releases). Start a new chat so the client restarts the server. You do not re-register, and you do not log in again. If you forked and track `main`, `uv tool upgrade moodle-mcp` still works for that install.
+Start a new chat so the client restarts the server. You do not re-register, and you do not log in again.
 
 ## Getting the token (you do this yourself, and your password never goes through this tool)
 
@@ -203,4 +203,4 @@ Full Disk Access, or run `moodle-sync` yourself in a terminal instead of via lau
 uv run pytest -q    # offline tests (classification, filing, token decoding, no-overwrite)
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). Not on PyPI yet; install from a tagged git ref.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). On PyPI as `rwth-moodle-mcp`.
