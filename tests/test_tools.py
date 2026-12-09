@@ -143,18 +143,12 @@ def test_group_ids_skips_refusing_course_but_not_bugs():
         group_ids(call, [3])
 
 
-def test_mensa_distinguishes_closed_from_changed_page():
-    from moodle_mcp.mensa import page_looks_like_menu, parse_menu
-    closed = '<select class="msp-mensa-select" name="msp_mensa"></select><ul class="msp-tab-list"></ul>'
-    assert page_looks_like_menu(closed) and parse_menu(closed) == []
-    assert not page_looks_like_menu("<html><body>Wartungsarbeiten</body></html>")
-
-
 def test_server_registers_every_tool_once():
     from moodle_mcp.server import mcp
     names = set(mcp._tool_manager._tools)
-    assert len(names) == 21
-    assert {"whoami", "calendar", "vpl_status", "attendance_status", "mensa", "read_material"} <= names
+    assert len(names) == 20
+    assert {"whoami", "calendar", "vpl_status", "attendance_status", "read_material"} <= names
+    assert "mensa" not in names
 
 
 def test_launchd_uses_installed_entry_point(tmp_path, monkeypatch):

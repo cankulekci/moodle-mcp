@@ -127,11 +127,6 @@
   .row h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
   .row p { margin: 0; color: var(--ink-2); max-width: 62ch; }
   .row code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .86em; color: var(--ink); background: rgba(79, 143, 247, .13); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
-  .row .tag {
-    display: inline-block; margin-left: 10px; vertical-align: 2px;
-    font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--amber); border: 1px solid rgba(245, 181, 68, .4); border-radius: 999px; padding: 2px 9px;
-  }
 
   .steps { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 28px; max-width: 940px; }
   .step {
@@ -238,7 +233,7 @@
 
     <section id="tools">
       <h2>Everything in your semester, one call away</h2>
-      <p class="section-lede">Twenty Moodle tools, all read-only towards Moodle, plus one extra. Start anywhere — <code>whoami</code> checks the connection and tells you exactly which functions your token can call.</p>
+      <p class="section-lede">Twenty tools with read-only access to Moodle. Use <code>whoami</code> to check the connection and see which functions your token can call.</p>
       <div class="rows">
         <div class="row">
           <h3>Courses, files, pages</h3>
@@ -259,10 +254,6 @@
         <div class="row">
           <h3>Posts and notifications</h3>
           <p><code>recent_posts</code> and <code>forum_discussion</code> read announcements and threads. <code>notifications</code> covers Moodle's own popup notifications. Help-desk enrolments stay hidden unless you ask for them.</p>
-        </div>
-        <div class="row">
-          <h3>Canteen menu<span class="tag">Extra</span></h3>
-          <p>Not Moodle: <code>mensa</code> reads the Studierendenwerk Aachen menu — Academica by default, student price included.</p>
         </div>
       </div>
     </section>

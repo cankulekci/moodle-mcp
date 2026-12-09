@@ -129,12 +129,6 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `notifications(days=14, unread_only)` | Moodle popup notifications (not the same as forum announcements) |
 | `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or downloaded to the cache. Scans come back empty |
 
-### Extras (not Moodle)
-
-| Tool | What it does |
-|---|---|
-| `mensa(which="academica", day?)` | Studierendenwerk Aachen menu from its public page. `academica`, `ahorn`, `vita`, `bayernallee`, `eupener`, `juelich`, `kmac`, `suedpark`, `templergraben`, to-go spots, or `all`. Student price included. The page structure can change without notice |
-
 ### Filing layout (`file_new_material`)
 
 ```

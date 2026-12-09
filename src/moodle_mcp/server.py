@@ -7,11 +7,11 @@ importing them registers them on the shared app.
 
 from __future__ import annotations
 
-from . import tools_calendar, tools_courses, tools_coursework, tools_extras
+from . import tools_calendar, tools_courses, tools_coursework
 from .app import mcp
 
 # importing the tool modules registers their tools on mcp
-__all__ = ["main", "mcp", "tools_calendar", "tools_courses", "tools_coursework", "tools_extras"]
+__all__ = ["main", "mcp", "tools_calendar", "tools_courses", "tools_coursework"]
 
 
 def main() -> None:
