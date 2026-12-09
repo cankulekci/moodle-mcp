@@ -1,4 +1,4 @@
-![moodle-mcp](docs/banner.svg)
+![moodle-mcp — a local MCP server for Moodle](docs/banner.webp)
 
 # moodle-mcp
 
