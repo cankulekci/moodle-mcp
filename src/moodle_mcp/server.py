@@ -21,6 +21,7 @@ from .client import MoodleClient, MoodleError, place_file_no_overwrite, sha256_f
 from .extract import extract_text
 from .filing import Manifest, build_plan, execute_plan
 from .hubs import is_hub
+from .mensa import CANTEENS, fetch_menu, resolve
 from .notes import link_kind, links_for_tool, pages_for_tool, sync_notes
 from .util import fmt_ts, html_to_text, nfc, rel_ts, safe_name
 
@@ -32,7 +33,8 @@ Typical flow: list_courses -> course_contents(course_id) -> download_files or
 file_new_material (dry_run first, then dry_run=false). Course ids come from
 list_courses. Times are local (Europe/Berlin).
 Also: course_pages / course_links (HTML pages, Dynexite, Opencast, Zoom, Jupyter),
-quiz_status, vpl_status, attendance_status, notifications, calendar (all future events), read_material (PDF/text
+quiz_status, vpl_status, attendance_status, notifications, calendar (all future events),
+mensa (Studierendenwerk menu, not Moodle), read_material (PDF/text
 of a downloaded or Moodle file). Help-desk enrolments are hidden unless include_hubs."""
 
 mcp = MCPServer("moodle", instructions=INSTRUCTIONS)
@@ -903,6 +905,31 @@ def read_material(
     result["filename"] = nfc(match.get("filename") or "")
     result["course_id"] = course_id
     return result
+
+
+@mcp.tool(annotations=RO)
+def mensa(which: str = "academica", day: str | None = None) -> dict | list[dict]:
+    """Today's Studierendenwerk Aachen menu. Not Moodle and not Dynexite.
+
+    which: academica (default), ahorn, vita, bayernallee, eupener, juelich, kmac, suedpark,
+    templergraben, kackert, carl, kmac-cafe, or all.
+    day: YYYY-MM-DD in Europe/Berlin. Default is today. Prices are the student price first."""
+    if which.strip().lower() == "all":
+        out = []
+        for slug in CANTEENS:
+            try:
+                out.append(fetch_menu(slug, day))
+            except Exception as e:  # noqa: BLE001
+                out.append({"id": slug, "error": str(e)})
+        return out
+    try:
+        resolve(which)
+    except ValueError as e:
+        raise ToolError(str(e)) from None
+    try:
+        return fetch_menu(which, day)
+    except Exception as e:  # noqa: BLE001
+        raise ToolError(f"mensa menu unavailable: {type(e).__name__}: {e}") from None
 
 
 def main() -> None:

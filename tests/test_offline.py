@@ -222,6 +222,23 @@ def test_action_events_pages_until_short():
     assert calls == [0, 50]
 
 
+def test_mensa_parse_and_alias():
+    from moodle_mcp.mensa import parse_menu, resolve
+    assert resolve("Academica")[0] == "academica"
+    assert resolve("jülich")[0] == "juelich"
+    html = '''
+    <li class="msp-gericht msp-diet-rind">
+      <span class="msp-gericht-name"><strong class="msp-gericht-kategorie">Tellergericht mit Fleisch:</strong>
+      Eintopf <sup class="msp-code">1,B</sup></span>
+      <span class="msp-preis msp-preis-student">2,60 €</span>
+    </li>'''
+    dish = parse_menu(html)[0]
+    assert dish["name"] == "Eintopf (1,B)"
+    assert dish["student"] == "2,60 €"
+    assert dish["diet"] == ["beef"]
+    assert dish["category"] == "Tellergericht mit Fleisch"
+
+
 def test_extract_launch_url_ignores_json_escaping():
     raw = r'{"url":"moodlemobile:\/\/token=abc+def\/ghi="}'
     assert extract_launch_url(raw) == "moodlemobile://token=abc+def/ghi="

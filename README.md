@@ -124,6 +124,7 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `attendance_status(course_id?)` | Attendance activities and, when the token allows it, whether each session was marked |
 | `notifications(days=14, unread_only)` | Moodle popup notifications (not the same as forum announcements) |
 | `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or downloaded to the cache. Scans come back empty |
+| `mensa(which="academica", day?)` | Studierendenwerk menu, not Moodle. `academica`, `ahorn`, `vita`, `bayernallee`, `eupener`, `juelich`, `kmac`, `suedpark`, `templergraben`, to-go spots, or `all`. Student price included |
 
 ### Filing layout (`file_new_material`)
 
