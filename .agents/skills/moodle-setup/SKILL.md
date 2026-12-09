@@ -1,0 +1,105 @@
+---
+name: moodle-setup
+description: Install and register the moodle-mcp server for Claude Code, Codex, or Antigravity. Use when the user says set up Moodle, install moodle-mcp, connect Moodle, or pastes the setup prompt from the README.
+---
+
+# Set up moodle-mcp
+
+Install this repo's MCP server for the agent that is actually running. Do the work yourself. Stop and ask only when a step needs the user (SSO login, or which client if you cannot tell).
+
+Never ask for a Moodle password, a token, or a pasted launch link in the chat. On SSO the password is typed only in the user's browser. On a non-SSO site the helper reads the password itself, in the user's terminal, with no echo. The token is stored in the macOS Keychain, or in `.env` if that is what the helper printed. Do not put a token in a chat, a commit, or an MCP config `env` block.
+
+## 0. Which client
+
+Use the client you are running in:
+
+- Claude Code if you have `claude` and this session is Claude Code.
+- Codex if you have `codex` and this session is Codex.
+- Antigravity if you have `agy` and this session is Antigravity.
+
+If the user named one, use that one. If they said all three, register all three that are installed. Skip a missing CLI and say so.
+
+## 1. Get the code
+
+If this skill is already inside a checkout of `cankulekci/moodle-mcp`, that directory is `ROOT`. Otherwise:
+
+```bash
+git clone https://github.com/cankulekci/moodle-mcp.git ~/moodle-mcp
+```
+
+`ROOT` is the absolute path of that checkout. Install uv if `uv` is not on `PATH` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Then:
+
+```bash
+uv sync --directory "$ROOT"
+```
+
+## 2. Token, in the user's terminal
+
+Check first:
+
+```bash
+uv run --directory "$ROOT" moodle-mcp-token --check
+```
+
+If that prints `OK`, skip login. If not, start the helper in a terminal the user can see and type into. Do not pipe a password into it.
+
+```bash
+uv run --directory "$ROOT" moodle-mcp-token
+```
+
+On macOS and an SSO site this opens the user's default browser. They sign in there and allow the “open moodle-mcp” prompt if the browser asks. Wait until the helper prints that the token was stored. If capture fails, or the machine is not macOS, rerun with `--no-browser` and tell the user to paste the launch link into that same terminal, not into the chat.
+
+Then run `--check` again. Do not continue until it succeeds.
+
+## 3. Register the server
+
+Use the absolute `ROOT`. The server reads the token from the Keychain or from `.env` in `ROOT`. Do not pass `MOODLE_TOKEN`.
+
+Claude Code, user scope:
+
+```bash
+claude mcp remove --scope user moodle 2>/dev/null || true
+claude mcp add --scope user moodle -- uv run --directory "$ROOT" moodle-mcp
+claude mcp list
+```
+
+Codex, user scope (`~/.codex/config.toml`):
+
+```bash
+codex mcp remove moodle 2>/dev/null || true
+codex mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+codex mcp list
+```
+
+Antigravity, user scope (`~/.gemini/config/mcp_config.json`). Prefer the CLI:
+
+```bash
+agy mcp add moodle -- uv run --directory "$ROOT" moodle-mcp
+```
+
+If `agy mcp add` is missing, merge this into `~/.gemini/config/mcp_config.json` without dropping other servers. Set `timeoutSeconds` to 180 so a slow course call is not cut off at a short client default. Codex's per-tool default is 60s; if a call times out, set `tool_timeout_sec = 180` under `[mcp_servers.moodle]` in `~/.codex/config.toml`.
+
+```json
+{
+  "mcpServers": {
+    "moodle": {
+      "command": "uv",
+      "args": ["run", "--directory", "ROOT", "moodle-mcp"],
+      "timeoutSeconds": 180
+    }
+  }
+}
+```
+
+Replace `ROOT` with the absolute path. Do not commit that file.
+
+## 4. Prove it
+
+Ask the user to start a new chat if the client only loads MCP servers at startup. Then call `whoami`. A good result has `site`, `user`, and `token_source`. If the tool is not listed, the registration did not land. Fix that. Do not invent a Moodle answer.
+
+Tell the user, in one short note:
+
+- which clients were registered
+- where the token was stored (Keychain or `.env`), and that it is not in the chat
+- that course files stay on their machine
+- to call `whoami` in a new chat if this one started before registration

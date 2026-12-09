@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+# course mirrors, tokens, captured SSO profile — never publish
+*.pdf
+**/_Seiten & Links/
+.DS_Store
+# Mac app lives locally for now; not part of this repo
+macapp/
