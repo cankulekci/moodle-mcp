@@ -106,9 +106,9 @@
   }
   .copy-btn:hover { color: var(--ink); border-color: rgba(148, 184, 255, .45); }
   .terminal pre {
-    margin: 0; padding: 20px 22px 22px; overflow-x: auto;
+    margin: 0; padding: 20px 22px 22px;
     font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 14.5px; line-height: 1.75;
-    color: var(--ink);
+    color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
   }
   .terminal .p { color: var(--blue); user-select: none; }
   .terminal .c { color: var(--ink-3); }
@@ -133,10 +133,11 @@
     color: var(--amber); border: 1px solid rgba(245, 181, 68, .4); border-radius: 999px; padding: 2px 9px;
   }
 
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+  .steps { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 28px; max-width: 940px; }
   .step {
+    display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 14px 30px; align-items: start;
     background: linear-gradient(180deg, rgba(79, 143, 247, .07), rgba(79, 143, 247, .02));
-    border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 24px;
   }
   .step .n {
     display: inline-flex; align-items: center; justify-content: center;
@@ -146,10 +147,13 @@
   .step h3 { margin: 0 0 8px; font-size: 17.5px; }
   .step p { margin: 0 0 14px; color: var(--ink-2); font-size: 15px; }
   .step pre {
-    margin: 0; background: #0c1528; border: 1px solid var(--line); border-radius: 10px;
-    padding: 13px 14px; overflow-x: auto;
-    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.8px; line-height: 1.65; color: var(--ink);
+    margin: 0; padding: 14px 16px;
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13.5px; line-height: 1.7; color: var(--ink);
+    white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  .codebox { background: #0c1528; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
+  .codebox-bar { display: flex; align-items: center; padding: 7px 9px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.02); }
+  .codebox-bar .copy-btn { margin-left: auto; }
   .reg-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 13px; }
   .reg-tab {
     font: 600 12.5px "JetBrains Mono", ui-monospace, monospace;
@@ -179,6 +183,7 @@
     .row { grid-template-columns: 1fr; gap: 6px; }
     .row code { white-space: normal; overflow-wrap: anywhere; }
     .steps { grid-template-columns: 1fr; }
+    .step { grid-template-columns: 1fr; }
     .update-strip code { width: 100%; }
     .hero { padding-top: 44px; }
     nav.site-links { gap: 14px; }
@@ -267,28 +272,43 @@
       <p class="section-lede">Or paste the setup prompt from the README into your agent and let it do this for you. Your password never goes into the chat.</p>
       <div class="steps">
         <div class="step">
-          <span class="n">1</span>
-          <h3>Install the command</h3>
-          <p>Pinned to a release tag, so <code>uv tool upgrade</code> behaviour is predictable.</p>
-          <pre>uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
-        </div>
-        <div class="step">
-          <span class="n">2</span>
-          <h3>Get your token</h3>
-          <p>SSO opens in your default browser on macOS. Elsewhere, paste the launch link or your security key.</p>
-          <pre>moodle-mcp-token
-moodle-mcp-token --check</pre>
-        </div>
-        <div class="step">
-          <span class="n">3</span>
-          <h3>Register it</h3>
-          <p>Pick your client. One registration, user scope. The token is never written into the config.</p>
-          <div class="reg-tabs" role="group" aria-label="Choose your client">
-            <button class="reg-tab" type="button" aria-pressed="true" data-cmd="agy mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">agy</button>
-            <button class="reg-tab" type="button" aria-pressed="false" data-cmd="codex mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">codex</button>
-            <button class="reg-tab" type="button" aria-pressed="false" data-cmd="claude mcp add --scope user moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">claude</button>
+          <div>
+            <span class="n">1</span>
+            <h3>Install the command</h3>
+            <p>Pinned to a release tag, so <code>uv tool upgrade</code> behaviour is predictable.</p>
           </div>
-          <pre id="registerCmd">agy mcp add moodle -- "$(uv tool dir --bin)/moodle-mcp"</pre>
+          <div class="codebox">
+            <div class="codebox-bar"><button class="copy-btn" type="button" data-copy-target="step1Cmd">Copy</button></div>
+            <pre id="step1Cmd">uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <span class="n">2</span>
+            <h3>Get your token</h3>
+            <p>SSO opens in your default browser on macOS. Elsewhere, paste the launch link or your security key.</p>
+          </div>
+          <div class="codebox">
+            <div class="codebox-bar"><button class="copy-btn" type="button" data-copy-target="step2Cmd">Copy</button></div>
+            <pre id="step2Cmd">moodle-mcp-token
+moodle-mcp-token --check</pre>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <span class="n">3</span>
+            <h3>Register it</h3>
+            <p>Pick your client. One registration, user scope. The token is never written into the config.</p>
+            <div class="reg-tabs" role="group" aria-label="Choose your client">
+              <button class="reg-tab" type="button" aria-pressed="true" data-cmd="agy mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">agy</button>
+              <button class="reg-tab" type="button" aria-pressed="false" data-cmd="codex mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">codex</button>
+              <button class="reg-tab" type="button" aria-pressed="false" data-cmd="claude mcp add --scope user moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">claude</button>
+            </div>
+          </div>
+          <div class="codebox">
+            <div class="codebox-bar"><button class="copy-btn" type="button" data-copy-target="registerCmd">Copy</button></div>
+            <pre id="registerCmd">agy mcp add moodle -- "$(uv tool dir --bin)/moodle-mcp"</pre>
+          </div>
         </div>
       </div>
       <div class="update-strip">
@@ -315,6 +335,16 @@ moodle-mcp-token --check</pre>
       document.querySelectorAll(".reg-tab").forEach(function (t) { t.setAttribute("aria-pressed", "false"); });
       tab.setAttribute("aria-pressed", "true");
       if (regCmd) { regCmd.textContent = tab.getAttribute("data-cmd"); }
+    });
+  });
+  document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var el = document.getElementById(btn.getAttribute("data-copy-target"));
+      var text = el ? el.textContent.trim() : "";
+      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else { done(); }
     });
   });
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
