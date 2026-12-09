@@ -3,33 +3,309 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>moodle-mcp — local Moodle MCP server</title>
-<meta name="description" content="Local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity.">
+<title>moodle-mcp — Moodle, as tools your agent can call</title>
+<meta name="description" content="Local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity. Read-only tools, pinned releases, one-command update.">
+<meta property="og:title" content="moodle-mcp">
+<meta property="og:description" content="Your Moodle, as tools an agent can call. RWTHmoodle by default.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="banner.svg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7de1'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b1220; color: #e2e8f0; }
-  main { max-width: 880px; margin: 0 auto; padding: 40px 20px 64px; }
-  img.banner { width: 100%; height: auto; border-radius: 12px; }
-  code, pre { font-family: ui-monospace, Consolas, monospace; }
-  pre { background: #111c33; padding: 16px; border-radius: 10px; overflow-x: auto; }
-  a { color: #7dd3fc; }
-  .meta { color: #94a3b8; font-size: 14px; }
+  :root {
+    --bg: #0a1120;
+    --bg-soft: #0e1930;
+    --panel: #101d38;
+    --line: rgba(148, 184, 255, .16);
+    --ink: #eef3fb;
+    --ink-2: #c3d2e8;
+    --ink-3: #93a7c4;
+    --blue: #4f8ff7;
+    --blue-deep: #2f7de1;
+    --amber: #f5b544;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(900px 480px at 78% -10%, rgba(47, 125, 225, .28), transparent 62%),
+      radial-gradient(700px 420px at 8% 18%, rgba(47, 125, 225, .12), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--blue-deep); color: #fff; }
+  ::-webkit-scrollbar { width: 11px; }
+  ::-webkit-scrollbar-thumb { background: #22375e; border-radius: 8px; border: 3px solid var(--bg); }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  header.site {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 0 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 800; font-size: 19px; letter-spacing: -.01em; }
+  .brand:hover { text-decoration: none; }
+  .brand svg { display: block; }
+  nav.site-links { display: flex; align-items: center; gap: 22px; font-size: 15px; font-weight: 600; }
+  nav.site-links a { color: var(--ink-2); }
+  nav.site-links a:hover { color: var(--ink); text-decoration: none; }
+  .version {
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px;
+    color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px;
+    background: rgba(47, 125, 225, .10);
+  }
+
+  .hero { padding: 64px 0 30px; text-align: left; }
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 4.35rem); line-height: 1.04; letter-spacing: -.03em;
+    font-weight: 800; margin: 0 0 22px; max-width: 15ch; text-wrap: balance;
+  }
+  .lede { font-size: clamp(1.05rem, 2vw, 1.3rem); color: var(--ink-2); max-width: 58ch; margin: 0 0 30px; }
+  .lede strong { color: var(--ink); font-weight: 700; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 18px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 13px 22px; border-radius: 12px; font-weight: 700; font-size: 15.5px;
+    border: 1px solid transparent; cursor: pointer;
+  }
+  .btn:hover { text-decoration: none; }
+  .btn-primary { background: var(--blue-deep); color: #fff; box-shadow: 0 10px 28px rgba(47, 125, 225, .35); }
+  .btn-primary:hover { background: #3a8bef; }
+  .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn-ghost:hover { border-color: rgba(148, 184, 255, .45); }
+  .cta-note { color: var(--ink-3); font-size: 14.5px; margin: 0; }
+  .cta-note code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; color: var(--ink-2); }
+
+  .terminal {
+    margin: 34px 0 8px; background: #0c1528; border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;
+    box-shadow: 0 30px 70px rgba(2, 6, 18, .55);
+    animation: rise .7s cubic-bezier(.16, 1, .3, 1) both;
+  }
+  @keyframes rise { from { transform: translateY(10px); } to { transform: none; } }
+  .terminal-bar {
+    display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid var(--line); background: rgba(255,255,255,.02);
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.r { background: #e0655f; } .dot.y { background: #e8b64c; } .dot.g { background: #57b26a; }
+  .terminal-title { margin-left: 8px; font-size: 13px; color: var(--ink-3); font-weight: 600; }
+  .copy-btn {
+    margin-left: auto; background: transparent; color: var(--ink-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 12px; font: 600 12.5px "Manrope", sans-serif; cursor: pointer;
+  }
+  .copy-btn:hover { color: var(--ink); border-color: rgba(148, 184, 255, .45); }
+  .terminal pre {
+    margin: 0; padding: 20px 22px 22px; overflow-x: auto;
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 14.5px; line-height: 1.75;
+    color: var(--ink);
+  }
+  .terminal .p { color: var(--blue); user-select: none; }
+  .terminal .c { color: var(--ink-3); }
+  .terminal .s { color: var(--amber); }
+  .terminal .ok { color: #6fce82; }
+
+  section { padding: 58px 0 10px; }
+  h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); letter-spacing: -.025em; line-height: 1.15; margin: 0 0 8px; font-weight: 800; text-wrap: balance; }
+  .section-lede { color: var(--ink-2); max-width: 62ch; margin: 0 0 8px; font-size: 17px; }
+
+  .rows { margin-top: 26px; border-top: 1px solid var(--line); }
+  .row {
+    display: grid; grid-template-columns: 240px 1fr; gap: 12px 36px;
+    padding: 24px 4px; border-bottom: 1px solid var(--line); align-items: baseline;
+  }
+  .row h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+  .row p { margin: 0; color: var(--ink-2); max-width: 62ch; }
+  .row code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .86em; color: var(--ink); background: rgba(79, 143, 247, .13); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+  .row .tag {
+    display: inline-block; margin-left: 10px; vertical-align: 2px;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--amber); border: 1px solid rgba(245, 181, 68, .4); border-radius: 999px; padding: 2px 9px;
+  }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+  .step {
+    background: linear-gradient(180deg, rgba(79, 143, 247, .07), rgba(79, 143, 247, .02));
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+  }
+  .step .n {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 50%; background: var(--blue-deep); color: #fff;
+    font-weight: 800; font-size: 14px; margin-bottom: 14px;
+  }
+  .step h3 { margin: 0 0 8px; font-size: 17.5px; }
+  .step p { margin: 0 0 14px; color: var(--ink-2); font-size: 15px; }
+  .step pre {
+    margin: 0; background: #0c1528; border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 14px; overflow-x: auto;
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.8px; line-height: 1.65; color: var(--ink);
+  }
+
+  .update-strip {
+    margin-top: 54px; padding: 26px 28px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--bg-soft); display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; justify-content: space-between;
+  }
+  .update-strip p { margin: 0; color: var(--ink-2); max-width: 46ch; }
+  .update-strip code {
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13.5px; color: var(--ink);
+    background: #0c1528; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px;
+    white-space: normal; overflow-wrap: anywhere; min-width: 0;
+  }
+  .step, .terminal, .update-strip { min-width: 0; }
+
+  footer.site { margin-top: 70px; border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--ink-3); font-size: 14px; }
+  footer.site .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: baseline; padding: 0; }
+  footer.site a { color: var(--ink-2); font-weight: 600; }
+
+  @media (max-width: 820px) {
+    .row { grid-template-columns: 1fr; gap: 6px; }
+    .row code { white-space: normal; overflow-wrap: anywhere; }
+    .steps { grid-template-columns: 1fr; }
+    .update-strip code { width: 100%; }
+    .hero { padding-top: 44px; }
+    nav.site-links { gap: 14px; }
+    nav.site-links a.hide-sm { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .terminal { animation: none; }
+    html { scroll-behavior: auto; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <img class="banner" src="banner.svg" alt="moodle-mcp banner">
-  <h1>moodle-mcp</h1>
-  <p>A local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity. MCP tools are read-only on Moodle; downloads go to your disk and never overwrite files.</p>
-  <h2>Install</h2>
-  <pre>uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"
-moodle-mcp-token</pre>
-  <h2>Update</h2>
-  <pre>uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
-  <p>Replace the tag with the latest release. The registration and token stay.</p>
-  <p><a href="https://github.com/cankulekci/moodle-mcp">GitHub repository</a> ·
-     <a href="https://github.com/cankulekci/moodle-mcp/blob/main/README.md">README</a> ·
-     <a href="https://github.com/cankulekci/moodle-mcp/releases/latest">Latest release</a></p>
-  <p class="meta">Not affiliated with RWTH Aachen University or Moodle Pty Ltd. MIT licensed.</p>
-</main>
+<div class="wrap">
+  <header class="site">
+    <a class="brand" href="./">
+      <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2f7de1"/><path d="M8 22V10l8 7 8-7v12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      moodle-mcp
+    </a>
+    <nav class="site-links" aria-label="Primary">
+      <a class="hide-sm" href="#tools">Tools</a>
+      <a class="hide-sm" href="#setup">Setup</a>
+      <span class="version">v0.1.1</span>
+      <a href="https://github.com/cankulekci/moodle-mcp">GitHub &#8599;</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Moodle, as tools your agent can call.</h1>
+      <p class="lede">A local MCP server for <strong>your own Moodle account</strong> — RWTHmoodle by default. Courses, files, deadlines, grades and forums, straight from the official Web Services API. <strong>Read-only on Moodle.</strong> Downloads land on your disk and never overwrite a file.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#setup">
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Install in one command
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/cankulekci/moodle-mcp">View on GitHub</a>
+      </div>
+      <p class="cta-note">For Claude Code, Codex and Antigravity · token stays in your Keychain · <code>uv tool install</code></p>
+
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <span class="terminal-title">terminal</span>
+          <button class="copy-btn" type="button" aria-label="Copy install commands" data-copy="uv tool install &quot;git+https://github.com/cankulekci/moodle-mcp@v0.1.1&quot;&#10;moodle-mcp-token --check">Copy</button>
+        </div>
+        <pre><span class="p">$</span> uv tool install <span class="s">"git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</span>
+<span class="p">$</span> moodle-mcp-token        <span class="c"># SSO in your default browser (macOS)</span>
+<span class="ok">✓</span> Logged in. Token stored in Keychain. It was not printed.
+<span class="p">$</span> <span class="c"># then ask your agent: "what is due this week?"</span></pre>
+      </div>
+    </div>
+
+    <section id="tools">
+      <h2>Everything in your semester, one call away</h2>
+      <p class="section-lede">Nineteen tools, all read-only towards Moodle. Start anywhere — <code>whoami</code> checks the connection and tells you exactly which functions your token can call.</p>
+      <div class="rows">
+        <div class="row">
+          <h3>Courses, files, pages</h3>
+          <p><code>list_courses</code>, <code>course_contents</code> and <code>course_pages</code> map a course. <code>download_files</code> and <code>file_new_material</code> file new sheets into your <span>Übung / KGÜ</span> layout — identical files skipped, nothing overwritten.</p>
+        </div>
+        <div class="row">
+          <h3>The full calendar</h3>
+          <p><code>calendar</code> returns every future event — deadlines, quizzes, lectures, personal and group events — with no 21-day window and no 50-item cap. <code>upcoming_deadlines</code> narrows it to what is due.</p>
+        </div>
+        <div class="row">
+          <h3>Assignments and grades</h3>
+          <p><code>list_assignments</code>, <code>assignment_details</code> and <code>grades</code> show due dates, your submission, feedback and every graded item, per course or overall.</p>
+        </div>
+        <div class="row">
+          <h3>Quiz, VPL, attendance</h3>
+          <p><code>quiz_status</code> says never-started, in-progress or finished — without opening an attempt. <code>vpl_status</code> reports submitted or not, grade and a short evaluation, no source code. <code>attendance_status</code> shows which sessions were marked.</p>
+        </div>
+        <div class="row">
+          <h3>Posts and notifications</h3>
+          <p><code>recent_posts</code> and <code>forum_discussion</code> read announcements and threads. <code>notifications</code> covers Moodle's own popup notifications. Help-desk enrolments stay hidden unless you ask for them.</p>
+        </div>
+        <div class="row">
+          <h3>Canteen menu<span class="tag">Extra</span></h3>
+          <p>Not Moodle: <code>mensa</code> reads the Studierendenwerk Aachen menu — Academica by default, student price included.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Set up in three steps</h2>
+      <p class="section-lede">Or paste the setup prompt from the README into your agent and let it do this for you. Your password never goes into the chat.</p>
+      <div class="steps">
+        <div class="step">
+          <span class="n">1</span>
+          <h3>Install the command</h3>
+          <p>Pinned to a release tag, so <code>uv tool upgrade</code> behaviour is predictable.</p>
+          <pre>uv tool install "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</pre>
+        </div>
+        <div class="step">
+          <span class="n">2</span>
+          <h3>Get your token</h3>
+          <p>SSO opens in your default browser on macOS. Elsewhere, paste the launch link or your security key.</p>
+          <pre>moodle-mcp-token
+moodle-mcp-token --check</pre>
+        </div>
+        <div class="step">
+          <span class="n">3</span>
+          <h3>Register it</h3>
+          <p>One registration, user scope. The token is never written into the config.</p>
+          <pre>claude mcp add --scope user \
+  moodle -- "$(uv tool dir --bin)/moodle-mcp"</pre>
+        </div>
+      </div>
+      <div class="update-strip">
+        <p><strong style="color:var(--ink)">Updating later?</strong> Install the new tag. Registration and token stay put — start a new chat and you are on the new version.</p>
+        <code>uv tool install --force "git+https://github.com/cankulekci/moodle-mcp@v0.1.1"</code>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <span>moodle-mcp · MIT · v0.1.1</span>
+      <a href="https://github.com/cankulekci/moodle-mcp">GitHub</a>
+      <a href="https://github.com/cankulekci/moodle-mcp/blob/main/README.md">README</a>
+      <a href="https://github.com/cankulekci/moodle-mcp/releases">Releases</a>
+      <span>Not affiliated with RWTH Aachen University or Moodle Pty Ltd.</span>
+    </div>
+  </footer>
+</div>
+<script>
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else { done(); }
+    });
+  });
+</script>
 </body>
 </html>
