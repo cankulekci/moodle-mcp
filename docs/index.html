@@ -150,6 +150,14 @@
     padding: 13px 14px; overflow-x: auto;
     font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.8px; line-height: 1.65; color: var(--ink);
   }
+  .reg-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 13px; }
+  .reg-tab {
+    font: 600 12.5px "JetBrains Mono", ui-monospace, monospace;
+    padding: 7px 14px; border-radius: 999px; cursor: pointer;
+    color: var(--ink-2); background: transparent; border: 1px solid var(--line);
+  }
+  .reg-tab:hover { color: var(--ink); border-color: rgba(148, 184, 255, .45); }
+  .reg-tab[aria-pressed="true"] { background: var(--blue-deep); color: #fff; border-color: transparent; }
 
   .update-strip {
     margin-top: 54px; padding: 26px 28px; border: 1px solid var(--line); border-radius: var(--radius);
@@ -274,9 +282,13 @@ moodle-mcp-token --check</pre>
         <div class="step">
           <span class="n">3</span>
           <h3>Register it</h3>
-          <p>One registration, user scope. The token is never written into the config.</p>
-          <pre>claude mcp add --scope user \
-  moodle -- "$(uv tool dir --bin)/moodle-mcp"</pre>
+          <p>Pick your client. One registration, user scope. The token is never written into the config.</p>
+          <div class="reg-tabs" role="group" aria-label="Choose your client">
+            <button class="reg-tab" type="button" aria-pressed="true" data-cmd="agy mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">agy</button>
+            <button class="reg-tab" type="button" aria-pressed="false" data-cmd="codex mcp add moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">codex</button>
+            <button class="reg-tab" type="button" aria-pressed="false" data-cmd="claude mcp add --scope user moodle -- &quot;$(uv tool dir --bin)/moodle-mcp&quot;">claude</button>
+          </div>
+          <pre id="registerCmd">agy mcp add moodle -- "$(uv tool dir --bin)/moodle-mcp"</pre>
         </div>
       </div>
       <div class="update-strip">
@@ -297,6 +309,14 @@ moodle-mcp-token --check</pre>
   </footer>
 </div>
 <script>
+  var regCmd = document.getElementById("registerCmd");
+  document.querySelectorAll(".reg-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".reg-tab").forEach(function (t) { t.setAttribute("aria-pressed", "false"); });
+      tab.setAttribute("aria-pressed", "true");
+      if (regCmd) { regCmd.textContent = tab.getAttribute("data-cmd"); }
+    });
+  });
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var text = btn.getAttribute("data-copy");
