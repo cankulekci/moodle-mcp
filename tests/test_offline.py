@@ -203,6 +203,25 @@ def test_hub_and_link_kind():
     assert link_kind("https://example.org/sheet.pdf") is None
 
 
+def test_action_events_pages_until_short():
+    from moodle_mcp.calendar import action_events, is_timetable
+    assert is_timetable("Höhere Mathematik 1 [VO]", None, "course")
+    assert not is_timetable("Blatt 3", "assign", "due")
+    calls = []
+
+    def call(fn, **kw):
+        calls.append(kw.get("aftereventid"))
+        if kw.get("aftereventid") == 0:
+            return {"events": [{"id": i} for i in range(1, 51)]}
+        if kw.get("aftereventid") == 50:
+            return {"events": [{"id": 51}, {"id": 52}]}
+        return {"events": []}
+
+    got = action_events(call, 0, 100)
+    assert [e["id"] for e in got] == list(range(1, 53))
+    assert calls == [0, 50]
+
+
 def test_extract_launch_url_ignores_json_escaping():
     raw = r'{"url":"moodlemobile:\/\/token=abc+def\/ghi="}'
     assert extract_launch_url(raw) == "moodlemobile://token=abc+def/ghi="

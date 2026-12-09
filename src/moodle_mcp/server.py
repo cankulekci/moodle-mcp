@@ -7,7 +7,6 @@ never overwrite or delete existing files.
 from __future__ import annotations
 
 import os
-import re
 import time
 from pathlib import Path
 from typing import Any
@@ -17,6 +16,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
 from . import activities, config
+from .calendar import TIMETABLE_RE, action_events, calendar_events, is_timetable
 from .client import MoodleClient, MoodleError, place_file_no_overwrite, sha256_file
 from .extract import extract_text
 from .filing import Manifest, build_plan, execute_plan
@@ -32,7 +32,7 @@ Typical flow: list_courses -> course_contents(course_id) -> download_files or
 file_new_material (dry_run first, then dry_run=false). Course ids come from
 list_courses. Times are local (Europe/Berlin).
 Also: course_pages / course_links (HTML pages, Dynexite, Opencast, Zoom, Jupyter),
-quiz_status, vpl_status, attendance_status, notifications, read_material (PDF/text
+quiz_status, vpl_status, attendance_status, notifications, calendar (all future events), read_material (PDF/text
 of a downloaded or Moodle file). Help-desk enrolments are hidden unless include_hubs."""
 
 mcp = MCPServer("moodle", instructions=INSTRUCTIONS)
@@ -42,8 +42,7 @@ WRITE_LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, idem
 
 _client: MoodleClient | None = None
 
-# RWTHonline timetable imports: "Höhere Mathematik 1 [VO]", "… [VU]", "… [UE]" …
-TIMETABLE_RE = re.compile(r"\[(?:VO|VU|UE|TU|PR|SE|GU|KU|PS|IV|VL|Ü|GÜ|KGÜ)\]\s*$")
+
 
 
 def _grade_text(html: str | None) -> tuple[str | None, str | None]:
@@ -300,22 +299,13 @@ def upcoming_deadlines(
     names = _course_names()
     events: dict[int, dict] = {}
 
-    # 1) action events (things the user has to do)
-    if course_id:
-        res = _call("core_calendar_get_action_events_by_course", courseid=course_id, timesortfrom=start, timesortto=end)
-    else:
-        res = _call("core_calendar_get_action_events_by_timesort", timesortfrom=start, timesortto=end, limitnum=50)
-    for ev in res.get("events", []):
+    # 1) action events, paged — the API defaults to 20 and we used to stop at 50
+    for ev in action_events(_call, start, end, course_id):
         events[ev["id"]] = ev
-    # 2) all calendar events in range (course/site/user/group events)
+    # 2) course, site, user and group events in the same window
     cids = [course_id] if course_id else list(names)
     try:
-        res2 = _call(
-            "core_calendar_get_calendar_events",
-            events={"courseids": cids},
-            options={"userevents": True, "siteevents": True, "timestart": start, "timeend": end},
-        )
-        for ev in res2.get("events", []):
+        for ev in calendar_events(_call, start, end, cids):
             events.setdefault(ev["id"], ev)
     except ToolError:
         pass
@@ -365,6 +355,58 @@ def upcoming_deadlines(
                 })
     except ToolError:
         pass
+    out.sort(key=lambda x: x["_t"])
+    seen, uniq = set(), []
+    for e in out:
+        sig = (e["_t"], e.get("name"), e.get("course_id"))
+        if sig not in seen:
+            seen.add(sig)
+            uniq.append(e)
+    return [{k: v for k, v in e.items() if v is not None and k != "_t"} for e in uniq]
+
+
+@mcp.tool(annotations=RO)
+def calendar(course_id: int | None = None, include_past_days: int = 0) -> list[dict]:
+    """Every future calendar event: deadlines, quizzes, lectures, personal and group events.
+
+    Not limited to 21 days or 50 items. Lecture slots imported from RWTHonline ("… [VO]") are
+    included and marked timetable=true. include_past_days also returns events that already started."""
+    now = int(time.time())
+    start = now - include_past_days * 86400
+    names = _course_names()
+    cids = [course_id] if course_id else list(names)
+    events: dict[int, dict] = {}
+    for ev in action_events(_call, start, None, course_id):
+        events[ev["id"]] = ev
+    try:
+        for ev in calendar_events(_call, start, None, cids):
+            events.setdefault(ev["id"], ev)
+    except ToolError:
+        pass
+    out = []
+    for ev in events.values():
+        t = ev.get("timesort") or ev.get("timestart")
+        if not t or t < start:
+            continue
+        cid = ev.get("courseid") or (ev.get("course") or {}).get("id")
+        if course_id and cid and cid != course_id:
+            continue
+        name = html_to_text(ev.get("activityname") or ev.get("name"))
+        action = ev.get("action") or {}
+        out.append({
+            "when": fmt_ts(t), "in": rel_ts(t, now), "_t": t,
+            "course": names.get(cid) or (ev.get("course") or {}).get("shortname"),
+            "course_id": cid,
+            "name": name,
+            "type": ev.get("modulename") or ev.get("eventtype"),
+            "event": ev.get("eventtype"),
+            "timetable": is_timetable(name, ev.get("modulename"), ev.get("eventtype")),
+            "overdue": t < now,
+            "duration_min": (ev.get("timeduration") or 0) // 60 or None,
+            "action": action.get("name"),
+            "url": ev.get("url") or action.get("url"),
+            "description": html_to_text(ev.get("description"), 300) or None,
+        })
     out.sort(key=lambda x: x["_t"])
     seen, uniq = set(), []
     for e in out:

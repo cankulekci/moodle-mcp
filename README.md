@@ -108,7 +108,8 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `list_courses(include_past, include_future, include_hubs=False)` | Your courses with id, shortname, state (current/past/future). Help desks and faculty noticeboards are hidden unless `include_hubs=true` |
 | `course_contents(course_id, section?)` | Sections, modules (cmid, type, url, dates), and the files inside each module |
 | `download_files(course_id, dest_dir, module_ids?, sections?, flat?)` | Downloads modules or whole sections to `dest_dir` (absolute or relative to `~/Downloads/Ders`). Identical files are skipped; a differing file gets `name (2).ext` |
-| `upcoming_deadlines(days=21, course_id?, include_overdue_days=0, include_timetable=False)` | Real deadlines (assignment/VPL due dates, quiz closes, attendance…) from action events + calendar + assignments, sorted. The regular lecture slots RWTHonline puts into the calendar ("… [VO]") are hidden unless `include_timetable=true` |
+| `calendar(course_id?, include_past_days=0)` | Every future calendar event: deadlines, quizzes, lectures, personal and group events. Not capped at 21 days or 50 items. RWTHonline lecture slots are included and marked `timetable` |
+| `upcoming_deadlines(days=21, course_id?, include_overdue_days=0, include_timetable=False)` | Deadlines in a window (assignment/VPL, quizzes, attendance), paged so a busy week is not cut at 50. Regular lecture slots ("… [VO]") are hidden unless `include_timetable=true` |
 | `list_assignments(course_id?, only_open, with_status)` | Assignments with due date and your submission/grading status |
 | `assignment_details(assignment_id or cmid)` | Description, dates, attached files, submission status, grade and feedback |
 | `recent_posts(course_id?, days=14, announcements_only)` | Recent forum discussions / announcements |

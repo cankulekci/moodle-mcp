@@ -24,6 +24,7 @@ import tomllib
 from pathlib import Path
 
 from . import config
+from .calendar import action_events
 from .client import MoodleClient, MoodleError
 from .filing import Manifest, build_plan, execute_plan
 from .hubs import is_hub
@@ -155,12 +156,13 @@ def _announcements(client: MoodleClient, course_ids: list[int], since: int, name
 def _deadlines(client: MoodleClient, hours: int, already: set[int] | None = None, back_hours: int = 0) -> list[dict]:
     now = int(time.time())
     try:
-        res = client.call("core_calendar_get_action_events_by_timesort", timesortfrom=now - back_hours * 3600,
-                          timesortto=now + hours * 3600, limitnum=50)
+        events = action_events(
+            client.call, now - back_hours * 3600, now + hours * 3600,
+        )
     except MoodleError:
         return []
     out = []
-    for ev in res.get("events", []):
+    for ev in events:
         if already and ev["id"] in already:
             continue
         action = ev.get("action") or {}
