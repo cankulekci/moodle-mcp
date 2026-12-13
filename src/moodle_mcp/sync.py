@@ -67,8 +67,8 @@ DEFAULT_CONFIG = """\
 remind_deadlines_hours = 48
 # Notify about new announcements (Ankündigungen) in the synced courses.
 announcements = true
-# Language of notifications: "auto" (system language), "en", "de" or "tr".
-language = "auto"
+# Language of notifications: "en" (default), "de" or "tr".
+language = "en"
 # --submit and --reply (also used by MoodleDesk) change things on Moodle. They stay off
 # until you set this to true; each write then still needs a confirmation.
 allow_writes = false
@@ -152,20 +152,13 @@ MESSAGES = {
 }
 
 
+LANGUAGES = ("en", "de", "tr")
+
+
 def language(cfg: dict) -> str:
-    lang = str(cfg.get("language") or "auto").lower()
-    if lang == "auto":
-        lang = ""
-        if sys.platform == "darwin":
-            try:
-                out = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"], capture_output=True,
-                                     text=True, timeout=5).stdout
-                m = re.search(r"[A-Za-z]{2}", out)
-                lang = m.group(0).lower() if m else ""
-            except (OSError, subprocess.TimeoutExpired):
-                lang = ""
-        lang = lang or (os.environ.get("LC_ALL") or os.environ.get("LANG") or "en")[:2].lower()
-    return lang if lang in ("en", "de", "tr") else "en"
+    """Notification language from sync.toml: "en" (default), "de" or "tr"."""
+    lang = str(cfg.get("language") or "en").strip().lower()
+    return lang if lang in LANGUAGES else "en"
 
 
 def msg(key: str, lang: str, **kw) -> str:

@@ -130,32 +130,27 @@ def test_course_names_resolve(monkeypatch):
         app.resolve_course("chemie")
 
 
-def test_other_students_become_participants(monkeypatch):
+def test_authors_keep_their_moodle_names(monkeypatch):
     monkeypatch.setattr(app, "client", lambda: FakeClient({}))
-    monkeypatch.setattr(app, "staff_ids", lambda ids: {3})
-    authors = app.Authors([1])
+    authors = app.Authors()
     assert authors.name(7, "Me") == "Me (you)"
     assert authors.name(3, "Prof. X") == "Prof. X"
-    assert authors.name(9, "Anna") == "Participant 1"
-    assert authors.name(10, "Ben") == "Participant 2"
-    assert authors.name(9, "Anna") == "Participant 1"
-    assert authors.name(11, "Tutor", announcement=True) == "Tutor"
+    assert authors.name(9, "Anna") == "Anna"
+    assert authors.name(None, None) is None
 
 
-def test_a_reply_to_an_announcement_is_not_named(monkeypatch):
+def test_forum_discussion_shows_author_names(monkeypatch):
     thread = {"courseid": 1, "forumid": 20, "posts": [
         {"id": 1, "subject": "Klausurtermin", "message": "<p>Am 12.2.</p>", "timecreated": NOW - 60, "parentid": None,
          "author": {"id": 11, "fullname": "Tutor Tom"}},
         {"id": 2, "subject": "Re: Klausurtermin", "message": "<p>Danke!</p>", "timecreated": NOW, "parentid": 1,
          "author": {"id": 12, "fullname": "Anna Student"}},
     ]}
-    fake = FakeClient({"mod_forum_get_discussion_posts": thread,
-                       "mod_forum_get_forums_by_courses": [{"id": 20, "type": "news"}]})
+    fake = FakeClient({"mod_forum_get_discussion_posts": thread})
     monkeypatch.setattr(app, "client", lambda: fake)
-    monkeypatch.setattr(app, "staff_ids", lambda ids: set())
     monkeypatch.setattr(tools_coursework, "_call", lambda fn, **kw: fake.call(fn, **kw))
     posts = tools_coursework.forum_discussion(discussion_id=3)["posts"]
-    assert [p["author"] for p in posts] == ["Tutor Tom", "Participant 1"] and "Anna" not in json.dumps(posts)
+    assert [p["author"] for p in posts] == ["Tutor Tom", "Anna Student"]
 
 
 ROWS = [
@@ -261,7 +256,7 @@ def test_attendance_shows_only_my_own_record():
     assert activities._own_log({"studentid": 7, "statusid": 5}, 7)["statusid"] == 5
 
 
-def test_notifications_page_through_and_rename_senders():
+def test_notifications_page_through_and_hide_tokens():
     batch = [{"id": i, "timecreated": NOW - i * 60, "timeread": None if i % 2 else NOW,
               "subject": f"Anna posted {i}", "text": "Anna wrote", "userfromfullname": "Anna", "useridfrom": 9,
               "contexturl": "https://moodle.example.org/mod/forum/discuss.php?d=1&token=secret"}
@@ -272,11 +267,10 @@ def test_notifications_page_through_and_rename_senders():
 
     fake = Moodle({"message_popup_get_popup_notifications": page,
                    "message_popup_get_unread_popup_notification_count": 65})
-    res = activities.notifications(fake, days=30, limit=60, unread_only=True,
-                                   author=lambda uid, name: "Participant 1")
+    res = activities.notifications(fake, days=30, limit=60, unread_only=True)
     assert len(res["notifications"]) == 60 and res["unread_count"] == 65 and res["next_offset"] == 60
     assert all(n["unread"] for n in res["notifications"])
-    assert "Anna" not in json.dumps(res) and "secret" not in json.dumps(res)
+    assert res["notifications"][0]["subject"].startswith("Anna posted") and "secret" not in json.dumps(res)
     rest = activities.notifications(fake, days=30, limit=60, unread_only=True, offset=60)
     assert len(rest["notifications"]) == 5 and "next_offset" not in rest
     empty = activities.notifications(Moodle({"message_popup_get_popup_notifications": {"notifications": []},

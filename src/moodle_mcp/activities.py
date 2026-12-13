@@ -8,7 +8,6 @@ Nothing here opens, starts or submits an attempt.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -18,7 +17,6 @@ from .util import fmt_ts, html_to_text, redact, rel_ts
 
 _DUE_WORDS = ("due", "fällig", "faellig", "abgabe", "close", "ende", "schluss")
 _PAST_GRACE = 14 * 86400
-NameFn = Callable[[int | None, str | None], str | None]
 
 
 def _compact(d: dict) -> dict:
@@ -273,9 +271,9 @@ _NOTIFY_MAX_PAGES = 10
 
 
 def notifications(client: MoodleClient, days: float = 14, limit: int = 20, unread_only: bool = False,
-                  offset: int = 0, author: NameFn | None = None) -> dict:
+                  offset: int = 0) -> dict:
     """Popup notifications newest first. Pages through Moodle until `limit` matches are found,
-    so unread_only does not come back short. author(userid, fullname) renames senders."""
+    so unread_only does not come back short."""
     since = time.time() - days * 86400
     userid = client.userid
     rows: list[dict] = []
@@ -300,12 +298,6 @@ def notifications(client: MoodleClient, days: float = 14, limit: int = 20, unrea
                 continue
             subject = html_to_text(n.get("subject"))
             text = html_to_text(n.get("text") or n.get("fullmessage") or n.get("smallmessage"), 500)
-            sender = n.get("userfromfullname")
-            uid = n.get("useridfrom")
-            if author and sender and uid and int(uid) > 0:
-                alias = author(int(uid), sender)
-                if alias and alias != sender:
-                    subject, text = subject.replace(sender, alias), text.replace(sender, alias)
             rows.append(_compact({
                 "id": n.get("id"),
                 "when": fmt_ts(t),

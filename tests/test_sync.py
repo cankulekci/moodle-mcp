@@ -217,12 +217,20 @@ def test_notification_text_goes_in_as_arguments(monkeypatch):
     assert cmd[-1].startswith("end tell") and "rm -rf" not in script and "on run argv" in script
 
 
-def test_language(monkeypatch):
+def test_writes_are_off_unless_turned_on():
+    assert "\nallow_writes = false\n" in sync.DEFAULT_CONFIG
+    assert sync.write_gate({}, True, {}).startswith("writes to Moodle are off")
+    assert sync.write_gate({"allow_writes": False}, True, {}).startswith("writes to Moodle are off")
+
+
+def test_language_is_english_unless_chosen(monkeypatch):
+    monkeypatch.setenv("LANG", "tr_TR.UTF-8")  # the system language does not matter
+    assert sync.language({}) == "en"
     assert sync.language({"language": "de"}) == "de"
+    assert sync.language({"language": " TR "}) == "tr"
+    assert sync.language({"language": "auto"}) == "en"
     assert sync.language({"language": "xx"}) == "en"
-    monkeypatch.setattr(sync.sys, "platform", "linux")
-    monkeypatch.setenv("LANG", "tr_TR.UTF-8")
-    assert sync.language({}) == "tr"
+    assert 'language = "en"' in sync.DEFAULT_CONFIG
     assert sync.msg("due", "de", when="15.12. 23:59", name="Blatt 5") == "Fällig 15.12. 23:59: Blatt 5"
 
 

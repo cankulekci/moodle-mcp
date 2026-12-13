@@ -28,7 +28,9 @@ CI (`.github/workflows/tests.yml`) runs ruff, pyflakes and the tests on Ubuntu a
 - Never overwrite or delete a downloaded file. New content goes beside the old one.
 - Folder names for filing come from a preset in `layout.py` (`de` is the default and must keep producing exactly the folders it always has). A preset names only folders that get created; finding existing folders must work for every preset's names (`find_uebung_dir`, `series_root`, `find_skript_dir`, `pick`), so that switching presets never moves or duplicates files. A new language is one `Layout` entry plus its words in `UEBUNG_DIR_RE` / `KGUE_DIR_RE`, and a test in `tests/test_layout.py`. Classification keywords and the `category` / `series` identifiers do not depend on the preset.
 - Tool output is one compact JSON object in a single text block (`to_result`), without `structuredContent` or `outputSchema`. A tool function returns a `dict`. Keys are a contract: add keys, never rename or remove them outside a major version. The same holds for the JSON that `moodle-sync` and `desk.py` print, which a local app decodes.
-- Do not fetch other students' personal data (names, emails, grades) into tool output. Use `Authors` for post and notification authors: other students become "Participant N".
+- Post and notification authors keep the names Moodle shows (`Authors` marks the user's own posts). Do not fetch other people's emails, grades, profiles or participant lists into tool output.
+- Moodle's private messages stay out of scope: they are other people's private conversations.
+- `allow_writes` stays `false` in the `sync.toml` template, and a missing line means off.
 - Do not open or solve quiz attempts. Status only.
 - Keep the version in `pyproject.toml` as the single source. The User-Agent reads it from package metadata.
 - Update `CHANGELOG.md` under an Unreleased heading.

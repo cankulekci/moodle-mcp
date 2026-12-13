@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-13
+
+### Changed
+- Forum posts and notifications show their authors with the names Moodle shows. The "Participant N" pseudonyms are gone, and so is the extra teacher lookup per call. Your own posts are still marked "(you)".
+- `moodle-sync` notifications are in English unless `sync.toml` sets `language = "de"` or `"tr"`. The system language is no longer read; `"auto"` and unknown values mean English.
+
+### Documentation
+- Writing to Moodle is off by default and meant to stay off: the README says what `--submit`, `--reply` and an app's Submit or Reply button answer while `allow_writes = false`, and that a missing line means the same.
+- Moodle's private messages are not read; README and CONTRIBUTING say so.
+
 ## [0.2.0] - 2026-12-13
 
 ### Security
