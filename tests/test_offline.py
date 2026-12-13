@@ -187,7 +187,8 @@ def test_subsection_labels():
 def test_classify_et1_kgue():
     s, n, cat, _ = classify(cand("KGUE04_Aufgabe.pdf", "KGÜ4 Aufgabenstellung", section="KGÜ 04 - Aufgabe und Musterlösung"))
     assert (s, n, cat) == ("KGÜ", 4, "Aufgabe")
-    s, n, cat, _ = classify(cand("KGÜ03_Hilfsfolien_V02-00.pdf", "KGÜ 3 Hilfsfolien", section="KGÜ 03 - Aufgabe und Musterlösung"))
+    s, n, cat, _ = classify(cand("KGÜ03_Hilfsfolien_V02-00.pdf", "KGÜ 3 Hilfsfolien",
+                                section="KGÜ 03 - Aufgabe und Musterlösung"))
     assert (s, n, cat) == ("KGÜ", 3, "Folien")
 
 
@@ -250,7 +251,8 @@ class _NotesClient:
                 ],
             }]
         if fn == "mod_page_get_pages_by_courses":
-            return {"pages": [{"coursemodule": 5, "name": "Aufgabenstellung", "content": "<p>Blatt 2: Aufgabe 1</p>", "timemodified": 1}]}
+            return {"pages": [{"coursemodule": 5, "name": "Aufgabenstellung", "content": "<p>Blatt 2: Aufgabe 1</p>",
+                               "timemodified": 1}]}
         if fn == "mod_url_get_urls_by_courses":
             return {"urls": [
                 {"coursemodule": 6, "externalurl": "https://video.rwth-aachen.de/play/abc"},
@@ -309,6 +311,7 @@ def test_read_pdf_and_text(tmp_path):
 
 def test_zip_single_top_folder_not_nested(tmp_path):
     import zipfile
+
     from moodle_mcp.filing import _extract_zip_safely
     z = tmp_path / "jacobi_solution.zip"
     with zipfile.ZipFile(z, "w") as zf:

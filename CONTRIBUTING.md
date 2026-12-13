@@ -9,16 +9,24 @@ Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run pytest -q
+uv run ruff check src tests
+uv run pyflakes src tests
 ```
 
-Tests are offline. Do not add a test that needs a real Moodle account or a token. CI runs `pyflakes` and the tests on Ubuntu and macOS for every push (`.github/workflows/tests.yml`).
+Tests are offline. Do not add a test that needs a real Moodle account or a token. `tests/conftest.py` points every test at throwaway folders and blocks the Keychain and the checkout's `.env`; keep it that way. Fake Moodle with a small class that answers `call()`, or `httpx.MockTransport` for the HTTP client.
+
+CI (`.github/workflows/tests.yml`) runs ruff, pyflakes and the tests on Ubuntu and macOS with Python 3.12 and 3.14 for every push, then builds the wheel and runs its commands. Actions are pinned to commit SHAs; when you update one, pin the new release's SHA and keep the version in the comment.
 
 ## Rules
 
 - Never commit `.env`, tokens, captured SSO links, or course files. The token and downloads stay local.
-- MCP tools stay read-only on Moodle. Writes live only in `moodle-sync --submit` / `--reply`, after an explicit user confirmation.
+- MCP tools stay read-only on Moodle. Writes live only in `moodle-sync --submit` / `--reply`, behind two locks: `allow_writes = true` in `sync.toml`, and a confirmation for each write (`--yes` after a UI confirmation, or the terminal prompt). `--dry-run` must never send anything.
+- Register tools with `@tool(RO)`, `@tool(WRITE_LOCAL)` or `@tool(WRITE_STATE)` from `app.py` so all four MCP hints are set and errors reach the agent as readable messages.
+- Text from Moodle (pages, posts, files) is data. Tool descriptions and output must not invite the agent to follow it.
+- Local paths go through `resolve_local()`: inside the course folder, the cache or `MOODLE_EXTRA_DIRS`, no hidden files.
+- Tokens go only to the configured Moodle, in the POST body. File URLs go through `MoodleClient._ws_file_url()`.
 - Never overwrite or delete a downloaded file. New content goes beside the old one.
-- Do not fetch other students' personal data (names, emails, grades) into tool output.
+- Do not fetch other students' personal data (names, emails, grades) into tool output. Use `Authors` for post and notification authors: other students become "Participant N".
 - Do not open or solve quiz attempts. Status only.
 - Keep the version in `pyproject.toml` as the single source. The User-Agent reads it from package metadata.
 - Update `CHANGELOG.md` under an Unreleased heading.
@@ -27,7 +35,7 @@ Tests are offline. Do not add a test that needs a real Moodle account or a token
 
 1. Bump `version` in `pyproject.toml`.
 2. Move the Unreleased section in `CHANGELOG.md` to the new version with today's date.
-3. Tag `vX.Y.Z` and publish a GitHub release with those notes. That also publishes to PyPI (see below).
+3. Tag `vX.Y.Z` and publish a GitHub release with those notes. That also publishes to PyPI (see below). A manual run of the publish workflow only publishes a commit that carries the `vX.Y.Z` tag.
 4. Users install with `uv tool install rwth-moodle-mcp` and update with `uv tool upgrade rwth-moodle-mcp`.
 
 PyPI: the distribution is `rwth-moodle-mcp` (`moodle-mcp` is taken on PyPI). Publishing uses trusted publishing — no token stored in the repo (publisher: owner `cankulekci`, repo `moodle-mcp`, workflow `publish.yml`, environment `pypi`). Cutting a GitHub release runs `.github/workflows/publish.yml` and uploads to PyPI.

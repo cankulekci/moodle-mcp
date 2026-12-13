@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>moodle-mcp — Moodle, as tools your agent can call</title>
-<meta name="description" content="Local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity. Read-only tools, pinned releases, one-command update.">
+<meta name="description" content="Local MCP server for your own Moodle account (RWTHmoodle by default), for Claude Code, Codex, and Antigravity. Read-only tools, releases on PyPI, one-command update.">
 <meta property="og:title" content="moodle-mcp">
 <meta property="og:description" content="Your Moodle, as tools an agent can call. RWTHmoodle by default.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="banner.svg">
+<meta property="og:url" content="https://cankulekci.github.io/moodle-mcp/">
+<meta property="og:image" content="https://cankulekci.github.io/moodle-mcp/banner.webp">
+<meta property="og:image:alt" content="moodle-mcp — a local MCP server for Moodle">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7de1'/%3E%3Cpath d='M8 22V10l8 7 8-7v12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -200,7 +203,7 @@
     <nav class="site-links" aria-label="Primary">
       <a class="hide-sm" href="#tools">Tools</a>
       <a class="hide-sm" href="#setup">Setup</a>
-      <span class="version">v0.1.1</span>
+      <span class="version">v0.1.4</span>
       <a href="https://github.com/cankulekci/moodle-mcp">GitHub &#8599;</a>
     </nav>
   </header>
@@ -222,7 +225,7 @@
         <div class="terminal-bar">
           <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
           <span class="terminal-title">terminal</span>
-          <button class="copy-btn" type="button" aria-label="Copy install commands" data-copy="uv tool install rwth-moodle-mcp&#10;moodle-mcp-token --check">Copy</button>
+          <button class="copy-btn" type="button" aria-label="Copy install commands" data-copy="uv tool install rwth-moodle-mcp&#10;moodle-mcp-token">Copy</button>
         </div>
         <pre><span class="p">$</span> uv tool install <span class="s">rwth-moodle-mcp</span>
 <span class="p">$</span> moodle-mcp-token        <span class="c"># SSO in your default browser (macOS)</span>
@@ -233,19 +236,23 @@
 
     <section id="tools">
       <h2>Everything in your semester, one call away</h2>
-      <p class="section-lede">Twenty tools with read-only access to Moodle. Use <code>whoami</code> to check the connection and see which functions your token can call.</p>
+      <p class="section-lede">27 tools, read-only on Moodle. Start with <code>overview</code> for what is due; <code>whoami</code> checks the connection and shows which functions your token can call. Course names work wherever a course id does.</p>
       <div class="rows">
         <div class="row">
+          <h3>Start here, find anything</h3>
+          <p><code>overview</code> puts deadlines, announcements, unread notifications and new material in one answer. <code>search</code> finds a word across courses — names, files, page and assignment texts, umlauts ignored. <code>read_material</code> reads PDF, Word, PowerPoint, notebooks and code, from disk or Moodle, without keeping a copy.</p>
+        </div>
+        <div class="row">
           <h3>Courses, files, pages</h3>
-          <p><code>list_courses</code>, <code>course_contents</code> and <code>course_pages</code> map a course. <code>download_files</code> and <code>file_new_material</code> file new sheets into your <span>Übung / KGÜ</span> layout — identical files skipped, nothing overwritten.</p>
+          <p><code>list_courses</code>, <code>course_contents</code>, <code>course_pages</code>, <code>course_progress</code> and <code>my_groups</code> map a course. <code>download_files</code> and <code>file_new_material</code> file new sheets into your <span>Übung / KGÜ</span> layout — identical files skipped, nothing overwritten.</p>
         </div>
         <div class="row">
           <h3>The full calendar</h3>
-          <p><code>calendar</code> returns every future event — deadlines, quizzes, lectures, personal and group events — with no 21-day window and no 50-item cap. <code>upcoming_deadlines</code> narrows it to what is due.</p>
+          <p><code>calendar</code> returns every future event — deadlines, quizzes, lectures, personal and group events — with no 21-day window and no 50-item cap. <code>upcoming_deadlines</code> narrows it to what is due, extensions included. <code>export_calendar</code> saves it as an <code>.ics</code> file.</p>
         </div>
         <div class="row">
           <h3>Assignments and grades</h3>
-          <p><code>list_assignments</code>, <code>assignment_details</code> and <code>grades</code> show due dates, your submission, feedback and every graded item, per course or overall.</p>
+          <p><code>list_assignments</code>, <code>assignment_details</code> and <code>grades</code> show due dates, your submission, feedback and every graded item, per course or overall. <code>grade_changes</code> says what was graded since you last asked; <code>download_attachments</code> saves task, submission and feedback files.</p>
         </div>
         <div class="row">
           <h3>Quiz, VPL, attendance</h3>
@@ -253,7 +260,7 @@
         </div>
         <div class="row">
           <h3>Posts and notifications</h3>
-          <p><code>recent_posts</code> and <code>forum_discussion</code> read announcements and threads. <code>notifications</code> covers Moodle's own popup notifications. Help-desk enrolments stay hidden unless you ask for them.</p>
+          <p><code>recent_posts</code> and <code>forum_discussion</code> read announcements and threads; other students appear as "Participant N". <code>notifications</code> covers Moodle's own popup notifications. Help-desk enrolments stay hidden unless you ask for them.</p>
         </div>
       </div>
     </section>
@@ -311,7 +318,7 @@ moodle-mcp-token --check</pre>
 
   <footer class="site">
     <div class="wrap">
-      <span>moodle-mcp · MIT · v0.1.1</span>
+      <span>moodle-mcp · MIT · v0.1.4</span>
       <a href="https://github.com/cankulekci/moodle-mcp">GitHub</a>
       <a href="https://github.com/cankulekci/moodle-mcp/blob/main/README.md">README</a>
       <a href="https://github.com/cankulekci/moodle-mcp/releases">Releases</a>
@@ -319,8 +326,34 @@ moodle-mcp-token --check</pre>
     </div>
   </footer>
 </div>
+<span id="copyStatus" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></span>
 <script>
   var regCmd = document.getElementById("registerCmd");
+  var copyStatus = document.getElementById("copyStatus");
+  // Says "Copied" only when the clipboard took the text. Otherwise the text is selected,
+  // so it can be copied by hand.
+  function copyText(btn, text, el) {
+    function show(label) {
+      btn.textContent = label;
+      if (copyStatus) { copyStatus.textContent = label; }
+      setTimeout(function () { btn.textContent = "Copy"; }, 1800);
+    }
+    function fallback() {
+      if (el && window.getSelection) {
+        var range = document.createRange();
+        range.selectNodeContents(el);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        show("Selected");
+      } else {
+        show("Copy failed");
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { show("Copied"); }, fallback);
+    } else { fallback(); }
+  }
   document.querySelectorAll(".reg-tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
       document.querySelectorAll(".reg-tab").forEach(function (t) { t.setAttribute("aria-pressed", "false"); });
@@ -331,20 +364,13 @@ moodle-mcp-token --check</pre>
   document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var el = document.getElementById(btn.getAttribute("data-copy-target"));
-      var text = el ? el.textContent.trim() : "";
-      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, done);
-      } else { done(); }
+      copyText(btn, el ? el.textContent.trim() : "", el);
     });
   });
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var text = btn.getAttribute("data-copy");
-      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, done);
-      } else { done(); }
+      var pre = btn.closest(".terminal") ? btn.closest(".terminal").querySelector("pre") : null;
+      copyText(btn, btn.getAttribute("data-copy"), pre);
     });
   });
 </script>

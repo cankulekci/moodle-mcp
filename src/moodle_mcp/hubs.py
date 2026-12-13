@@ -6,12 +6,12 @@ import re
 
 from .util import fold, html_to_text
 
-# Matched against the folded full name and short name, not against section titles.
+# Matched against the folded full name and short name (lowercase, ä->ae ...), not section titles.
 _HUB = re.compile(
-    r"rwtmoodle\s*hilfe|hilfe\s+zu\s+rwtmoodle|moodle[-\s]?hilfe|help\s*desk|"
+    r"rwth\s*moodle\s*[-:]?\s*hilfe|hilfe\s+zu(?:m)?\s+rwth\s*moodle|moodle[-\s]?hilfe|help\s*desk|"
     r"informationen\s+fuer\s+(?:alle\s+)?studierende|studierendenportal|"
-    r"fakultaetsinformationen|allgemeine\s+informationen|"
-    r"nutzungsbedingungen|erste\s+schritte\s+mit\s+moodle|"
+    r"fakultaetsinformationen|^allgemeine\s+informationen\b|"
+    r"nutzungsbedingungen|erste\s+schritte\s+mit\s+(?:rwth\s*)?moodle|"
     r"^(?:hilfe|help|info|portal)$"
 )
 

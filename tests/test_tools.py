@@ -122,7 +122,7 @@ def test_attendance_marked_and_missing_function():
     res = activities.attendance_status(granted)
     sessions = {s["session_id"]: s for s in res["sessions"]}
     assert sessions[1]["marked"] is True and sessions[1]["past"] is True
-    assert "marked" not in sessions[2]
+    assert sessions[2]["marked"] is False  # "not marked yet" is information, not an empty value
     refused = FakeMoodle(set(), {"core_enrol_get_users_courses": COURSES, "core_course_get_contents": contents})
     res2 = activities.attendance_status(refused)
     assert res2["webservice"] is False and res2["activities"][0]["cmid"] == 301
@@ -144,10 +144,12 @@ def test_group_ids_skips_refusing_course_but_not_bugs():
 
 
 def test_server_registers_every_tool_once():
+    import asyncio
+
     from moodle_mcp.server import mcp
-    names = set(mcp._tool_manager._tools)
-    assert len(names) == 20
-    assert {"whoami", "calendar", "vpl_status", "attendance_status", "read_material"} <= names
+    names = [t.name for t in asyncio.run(mcp.list_tools())]
+    assert len(names) == len(set(names)) == 27
+    assert {"whoami", "overview", "calendar", "vpl_status", "attendance_status", "read_material"} <= set(names)
     assert "mensa" not in names
 
 
@@ -158,42 +160,6 @@ def test_launchd_uses_installed_entry_point(tmp_path, monkeypatch):
     (bindir / "moodle-sync").write_text("#!/bin/sh\n")
     monkeypatch.setattr(sync.sys, "executable", str(bindir / "python"))
     assert sync._sync_command() == [str(bindir / "moodle-sync")]
-
-
-def test_every_tool_sets_all_four_hints():
-    from moodle_mcp.server import mcp
-    for name, tool in mcp._tool_manager._tools.items():
-        a = tool.annotations
-        hints = (a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint)
-        assert None not in hints, name
-        if a.read_only_hint:
-            assert a.destructive_hint is False, name
-
-
-def test_read_material_leaves_nothing_on_disk(tmp_path, monkeypatch):
-    from moodle_mcp import tools_courses
-
-    class FakeClient:
-        def download_to_temp(self, fileurl, tmp_dir):
-            p = tmp_dir / "dl.part"
-            p.write_text("Blatt 3: Aufgabe 1")
-            return p, p.stat().st_size, "x"
-
-    seen = []
-    real = tools_courses.extract_text
-
-    def spy(path, max_chars, name=None):
-        seen.append(path)
-        return real(path, max_chars, name=name)
-
-    contents = [{"modules": [{"id": 5, "contents": [{"type": "file", "filename": "blatt3.txt", "fileurl": "u"}]}]}]
-    monkeypatch.setattr(tools_courses, "client", lambda: FakeClient())
-    monkeypatch.setattr(tools_courses, "_call", lambda fn, **kw: contents)
-    monkeypatch.setattr(tools_courses, "extract_text", spy)
-    out = tools_courses.read_material(course_id=1, filename="blatt3.txt")
-    assert out["text"] == "Blatt 3: Aufgabe 1"
-    assert out["filename"] == "blatt3.txt" and "path" not in out
-    assert seen and not seen[0].exists() and not seen[0].parent.exists()
 
 
 def test_place_unless_identical_skips_same_content(tmp_path):

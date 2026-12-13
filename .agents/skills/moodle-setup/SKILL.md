@@ -31,6 +31,8 @@ uv tool install rwth-moodle-mcp
 
 The binary is `$(uv tool dir --bin)/moodle-mcp`. Call that path `BIN`. Use `BIN` in every registration below so a GUI app can find it. Do not register `uv run --directory`.
 
+Course files go to `~/Moodle` by default (or `~/Downloads/Ders` if that folder already exists). If the user wants another folder, put `MOODLE_COURSES_DIR=/absolute/path` into `~/.config/moodle-mcp/.env`, not into the MCP config. The other settings are listed in the README under Settings.
+
 ## 2. Token, in the user's terminal
 
 Check first:
@@ -39,7 +41,7 @@ Check first:
 moodle-mcp-token --check
 ```
 
-If that prints `OK`, skip login. If not, start the helper in a terminal the user can see and type into. Do not pipe a password into it.
+If that prints `OK — token from … works`, skip login. If not, start the helper in a terminal the user can see and type into. Do not pipe a password into it.
 
 ```bash
 moodle-mcp-token
@@ -51,7 +53,7 @@ Then run `--check` again. Do not continue until it succeeds.
 
 ## 3. Register the server
 
-Use the absolute `BIN`. The server reads the token from the Keychain or from the tool's `.env`. Do not pass `MOODLE_TOKEN`.
+Use the absolute `BIN`. The server reads the token from the Keychain or from `~/.config/moodle-mcp/.env`, and picks up a new token on its next call without a restart. Do not pass `MOODLE_TOKEN` or any other `env` block.
 
 Claude Code, user scope:
 
@@ -94,11 +96,14 @@ To update later, the user runs `uv tool upgrade rwth-moodle-mcp` and starts a ne
 
 ## 4. Prove it
 
-Ask the user to start a new chat if the client only loads MCP servers at startup. Then call `whoami`. A good result has `site`, `user`, and `token_source`. If the tool is not listed, the registration did not land. Fix that. Do not invent a Moodle answer.
+Ask the user to start a new chat if the client only loads MCP servers at startup. Then call `whoami`. A good result has `site`, `user`, `token_source`, `server_version` and `courses_dir`. `missing_functions` lists web service functions the token lacks; tools that need them say so instead of failing silently. If the tool is not listed, the registration did not land. Fix that. Do not invent a Moodle answer.
+
+From a terminal, `"$BIN" --check` tests the URL and token without an MCP client.
 
 Tell the user, in one short note:
 
 - which clients were registered
 - where the token was stored (Keychain or `.env`), and that it is not in the chat
-- that course files stay on their machine
-- to call `whoami` in a new chat if this one started before registration
+- that course files stay on their machine, in `courses_dir` from `whoami`
+- that the tools only read Moodle; nothing is submitted or posted
+- to ask for `overview` (what is due, news, new material) in a new chat, or `whoami` if this one started before registration

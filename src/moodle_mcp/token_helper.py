@@ -15,6 +15,8 @@ Methods
             sites with manual Moodle accounts; NOT on RWTHmoodle, which uses SSO).
 
 Nothing secret is ever printed. Pasted input is read with getpass (no echo).
+Run it in a real terminal: an agent or a script cannot answer the prompts, and must
+never ask the user for a password or token.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import base64
 import binascii
 import getpass
 import hashlib
+import os
 import re
 import secrets
 import sys
@@ -59,11 +62,11 @@ def decode_launch_result(pasted: str, url: str, passport: str) -> str:
     if not m:
         if not s:
             hint = "nothing was pasted (empty clipboard?)"
-        elif "token" in s.lower():
-            hint = f"pasted {len(s)} characters"
+        elif s.lower().startswith(("http://", "https://")):
+            hint = f"pasted a web address ({len(s)} characters), not the app link"
         else:
-            # safe to show: contains no token
-            hint = f"pasted text starts with {s[:45]!r} ({len(s)} chars), which is not the app link"
+            # nothing of the pasted text is echoed: it may hold a secret in another form
+            hint = f"pasted {len(s)} characters, which is not the app link"
         raise ValueError(f"No 'token=' found: {hint}. Paste the whole link starting with moodlemobile://token=")
     b64 = m.group(1)
     b64 += "=" * (-len(b64) % 4)
@@ -86,16 +89,23 @@ def decode_launch_result(pasted: str, url: str, passport: str) -> str:
     return token
 
 
-def method_sso(url: str, no_browser: bool) -> str:
+def _need_terminal(what: str) -> None:
+    if not sys.stdin.isatty():
+        sys.exit(f"{what} needs a real terminal (no keyboard input here). Run `moodle-mcp-token` yourself in "
+                 "Terminal; an assistant must never ask for your password or token.")
+
+
+def method_sso(url: str, no_browser: bool, timeout: float = 180) -> str:
     from .sso_browser import launch_url
     passport = secrets.token_hex(8)
     launch = launch_url(url, passport, SERVICE)
     if not no_browser:
         from .sso_browser import capture_launch
         try:
-            return decode_launch_result(capture_launch(launch), url, passport)
+            return decode_launch_result(capture_launch(launch, timeout=timeout), url, passport)
         except Exception as e:  # noqa: BLE001
             print(f"  Browser capture did not finish ({e}).\n  Paste the link instead.\n")
+    _need_terminal("Pasting the link")
     print(
         "\n1) Make sure you are logged in to Moodle in your browser (RWTH Single Sign On).\n"
         "2) Open this link in the same browser (opening it now if possible):\n\n"
@@ -123,6 +133,7 @@ def method_sso(url: str, no_browser: bool) -> str:
 
 
 def method_paste() -> str:
+    _need_terminal("Pasting a token")
     print("\nMoodle -> Profil -> Einstellungen -> Sicherheitsschlüssel (Security keys):\n"
           "copy the key for 'Moodle mobile web service' and paste it below (input is hidden).\n")
     tok = getpass.getpass("Token: ").strip()
@@ -132,6 +143,7 @@ def method_paste() -> str:
 
 
 def method_password(url: str) -> str:
+    _need_terminal("Password login")
     print("\nUsername/password login via /login/token.php. Credentials go only to "
           f"{url} and are not stored.\n")
     username = input("Moodle username: ").strip()
@@ -149,16 +161,7 @@ def store(token: str, where: str, url: str) -> str:
     if where == "keychain":
         config.keychain_set(config.moodle_host(url), token)
         return f"macOS Keychain (service '{config.KEYCHAIN_SERVICE}', account '{config.moodle_host(url)}')"
-    path = config.user_env_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = []
-    if path.exists():
-        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if not ln.startswith(("MOODLE_TOKEN=", "MOODLE_URL="))]
-    lines += [f"MOODLE_URL={url}", f"MOODLE_TOKEN={token}"]
-    path.touch(mode=0o600, exist_ok=True)
-    path.chmod(0o600)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return str(path)
+    return str(config.save_dotenv_token(url, token))
 
 
 def main() -> None:
@@ -167,21 +170,34 @@ def main() -> None:
     ap.add_argument("--method", choices=["auto", "sso", "paste", "password"], default="auto")
     ap.add_argument("--store", choices=["keychain", "dotenv"], default="keychain" if sys.platform == "darwin" else "dotenv")
     ap.add_argument("--no-browser", action="store_true", help="only print the launch link")
-    ap.add_argument("--check", action="store_true", help="only test the currently stored token")
-    ap.add_argument("--forget", action="store_true", help="remove the token from the Keychain")
+    ap.add_argument("--timeout", type=float, default=180, help="seconds to wait for the browser (default: 180)")
+    ap.add_argument("--check", action="store_true", help="only test the token stored for --url")
+    ap.add_argument("--forget", action="store_true", help="remove the token for --url (Keychain and .env files)")
     args = ap.parse_args()
-    url = args.url.rstrip("/")
+    url = config.normalize_url(args.url)
+    try:
+        config.check_url(url)
+    except config.ConfigError as e:
+        sys.exit(str(e))
 
     if args.forget:
-        ok = config.keychain_delete(config.moodle_host(url))
-        print("Removed from Keychain." if ok else "No Keychain entry found.")
+        removed = []
+        if config.keychain_delete(config.moodle_host(url)):
+            removed.append("macOS Keychain")
+        removed += [str(p) for p in config.forget_dotenv_token(url)]
+        print(f"Removed the token for {url} from: {', '.join(removed)}." if removed else f"No stored token for {url}.")
+        if os.environ.get("MOODLE_TOKEN"):
+            print("Note: MOODLE_TOKEN is still set in this shell's environment.")
         return
 
     if args.check:
-        tok, src = config.find_token()
+        tok, src = config.find_token(url)
         if not tok:
-            sys.exit("No token stored.")
-        info = MoodleClient(url, tok).site_info()
+            sys.exit(f"No token stored for {url}.")
+        try:
+            info = MoodleClient(url, tok).site_info()
+        except MoodleError as e:
+            sys.exit(f"The token from {src} does not work: {e}")
         print(f"OK — token from {src} works: {info.get('fullname')} on {info.get('sitename')} "
               f"({len(info.get('functions', []))} functions).")
         return
@@ -199,11 +215,12 @@ def main() -> None:
 
     method = args.method
     if method == "auto":
-        method = "sso" if pc.get("typeoflogin") in (2, 3) or pc.get("identityproviders") else "password"
+        # without the public config the login type is unknown: SSO works on every site, password login does not
+        method = "password" if pc.get("typeoflogin") == 1 and not pc.get("identityproviders") else "sso"
     if method == "password" and pc.get("typeoflogin") in (2, 3):
         print("Note: this site logs in via SSO; password login will most likely fail. Use --method sso.")
 
-    token = {"sso": lambda: method_sso(url, args.no_browser), "paste": method_paste,
+    token = {"sso": lambda: method_sso(url, args.no_browser, args.timeout), "paste": method_paste,
              "password": lambda: method_password(url)}[method]()
 
     try:
@@ -215,10 +232,7 @@ def main() -> None:
     print(f"✓ {len(info.get('functions', []))} web service functions available; file downloads "
           f"{'allowed' if info.get('downloadfiles') else 'NOT allowed'}.")
     print(f"✓ Token stored in {where}. It was not printed.")
-    if args.store == "keychain":
-        print("The moodle MCP server reads it on its next tool call; no restart needed.")
-    else:
-        print("Reconnect the MCP server (new chat, or /mcp) so it re-reads .env.")
+    print("The moodle MCP server picks it up on its next tool call; no restart needed.")
 
 
 if __name__ == "__main__":

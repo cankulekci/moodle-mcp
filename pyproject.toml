@@ -15,12 +15,17 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Education",
 ]
 
+# mcp 2.x: the server uses mcp.server.mcpserver, which a major release may change
 dependencies = [
-    "mcp>=2.3",
-    "httpx>=0.28",
+    "mcp>=2.3,<3",
+    "mcp-types>=2.3,<3",
+    "pydantic>=2.12",
+    "httpx>=0.28,<1",
     "pypdf>=5",
 ]
 
@@ -32,6 +37,8 @@ Changelog = "https://github.com/cankulekci/moodle-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 moodle-mcp = "moodle_mcp.server:main"
+# same server under the package name, so `uvx rwth-moodle-mcp` works without --from
+rwth-moodle-mcp = "moodle_mcp.server:main"
 moodle-mcp-token = "moodle_mcp.token_helper:main"
 moodle-sync = "moodle_mcp.sync:main"
 
@@ -43,4 +50,16 @@ build-backend = "hatchling.build"
 packages = ["src/moodle_mcp"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.9", "pyflakes>=3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "I"]
+# try/except/pass reads clearer than contextlib.suppress in the few places it is used
+ignore = ["SIM105"]

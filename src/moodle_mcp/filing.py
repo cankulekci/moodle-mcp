@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
+import tempfile
 import time
 import zipfile
 from dataclasses import asdict, dataclass, field
@@ -23,7 +23,12 @@ from typing import Any
 
 from .client import MoodleClient, MoodleError, place_file_no_overwrite, sha256_file, strip_query
 from .config import cache_dir, state_dir
-from .util import fold, html_to_text, nfc, safe_name
+from .util import fold, html_to_text, local_dt, nfc, safe_name
+
+try:  # POSIX only: serialises manifest updates between the MCP server and moodle-sync
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
 
 CATEGORIES = ("Aufgabe", "Lösung", "Folien")
 SKRIPT_DIR_DEFAULT = "_Skript & Folien"
@@ -37,7 +42,8 @@ _NUM_WORDS = (
     r"uebungsblatt|aufgabenblatt|hausaufgabe|uebung|ubung|exercises?|sheet|blatt|tutorium|tutorial|"
     r"loesung|losung|solutions?|folien|slides|kgue|(?<![a-z])gue|(?<![a-z])ue|(?<![a-z])ha"
 )
-NUM_RE = re.compile(rf"(?:{_NUM_WORDS})\s*(?:nr\.?|no\.?|nummer)?\s*[-_#.:]?\s*0*(\d{{1,2}})(?!\d)")
+# "(?![./]\d{1,2}[./])": "Übung 12.05.2025" is a date, not Übung 12; "Übung 3.2" stays 3.
+NUM_RE = re.compile(rf"(?:{_NUM_WORDS})\s*(?:nr\.?|no\.?|nummer)?\s*[-_#.:]?\s*0*(\d{{1,2}})(?!\d)(?![./]\d{{1,2}}[./])")
 UEBUNG_DIR_RE = re.compile(r"^(?:uebung|ubung|blatt|exercise|sheet|tutorium)\s*0*(\d{1,2})(?!\d)")
 KGUE_DIR_RE = re.compile(r"^(?:kgue|kg|kleingruppenuebung|kleingruppe)\s*0*(\d{1,2})(?!\d)")
 # Kleingruppenübungen (small-group tutorials) are numbered separately from the Globalübung
@@ -123,7 +129,7 @@ def classify(c: Candidate) -> tuple[str | None, int | None, str, str]:
             return None, None, "Skript", "low"
         return None, None, "Unsortiert", "low"
 
-    series = "KGÜ" if any(KGUE_RE.search(t) for t in (levels[2], levels[0], levels[3])) else "Übung"
+    series = "KGÜ" if any(KGUE_RE.search(t) for t in levels) else "Übung"
     for i, t in enumerate(levels):
         conf = "high" if i < 3 else "medium"
         if LOESUNG_RE.search(t):
@@ -204,25 +210,57 @@ def manifest_key(fileurl: str) -> str:
 # --- manifest -----------------------------------------------------------------
 
 class Manifest:
+    """Which Moodle file was filed where. Shared by the MCP server and moodle-sync, so save()
+    takes a lock, re-reads the file and merges this instance's changes into it."""
+
     def __init__(self, path: Path | None = None):
         self.path = path or state_dir() / "filed.json"
+        self.data = self._load()
+        self._changed: dict[str, dict] = {}
+        self._folders: dict[str, str] = {}
+
+    def _load(self) -> dict:
         try:
-            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            self.data = {}
-        self.data.setdefault("files", {})
-        self.data.setdefault("course_folders", {})
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data.setdefault("files", {})
+        data.setdefault("course_folders", {})
+        return data
 
     def save(self) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_name(self.path.name + ".lock"), "a") as lock:
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            data = self._load()
+            data["files"].update(self._changed)
+            data["course_folders"].update(self._folders)
+            fd, tmp = tempfile.mkstemp(prefix=".filed-", suffix=".tmp", dir=self.path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, indent=1, ensure_ascii=False)
+                os.replace(tmp, self.path)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
+            self.data = data
+        self._changed.clear()
+        self._folders.clear()
 
     def get(self, key: str) -> dict | None:
         return self.data["files"].get(key)
 
     def put(self, key: str, **info: Any) -> None:
-        self.data["files"][key] = {**info, "recorded_at": int(time.time())}
+        entry = {**info, "recorded_at": int(time.time())}
+        self.data["files"][key] = entry
+        self._changed[key] = entry
+
+    def set_folder(self, course_id: int | str, folder: str) -> None:
+        self.data["course_folders"][str(course_id)] = folder
+        self._folders[str(course_id)] = folder
 
 
 # --- candidate collection ----------------------------------------------------
@@ -275,7 +313,7 @@ def collect_candidates(
             if (skip_s and skip_s.search(sname)) or (skip_m and skip_m.search(html_to_text(mod.get("name")))):
                 continue
             for f in mod.get("contents") or []:
-                if f.get("type") != "file" or not f.get("fileurl") or not f.get("filesize"):
+                if f.get("type") != "file" or not f.get("fileurl"):
                     continue
                 out.append(Candidate(
                     key=manifest_key(f["fileurl"]),
@@ -433,17 +471,24 @@ def build_plan(
         dest = base.joinpath(*sub, safe_name(c.filename))
         item.dest = str(dest)
 
-        # already filed earlier?
+        # already filed earlier, unchanged on Moodle, and still on disk?
         prev = None if ignore_manifest else manifest.get(c.key)
         if prev and prev.get("timemodified") == c.timemodified:
-            item.status, item.reason = "present", f"filed earlier -> {prev.get('dest')}"
-            item.dest = prev.get("dest")
-            continue
+            if prev.get("baseline"):  # recorded by `moodle-sync --baseline`: the user has it
+                item.status, item.reason, item.dest = "present", "recorded as already on disk", None
+                continue
+            where = _still_on_disk(prev, local_by_size)
+            if where:
+                item.status, item.reason, item.dest = "present", "filed earlier", str(where)
+                continue
+            item.reason = "filed earlier, but no copy is on disk any more; downloading it again"
+            prev = None
 
-        # same name + same size somewhere in the Übung folder (or the target dir)?
-        same_name = [
+        # same name + same size somewhere in the Übung folder (or the target dir)? Only for
+        # files never filed by this tool: for a known file, a new Moodle date means new content.
+        same_name = [] if prev else [
             p for p in local_by_size.get(c.filesize, [])
-            if nfc(p.name).lower() == c.filename.lower() and _is_within(p, scope)
+            if nfc(p.name).lower() == safe_name(c.filename).lower() and _is_within(p, scope)
         ]
         if same_name:
             item.status, item.reason, item.dest = "present", "same name and size exists", str(same_name[0])
@@ -468,9 +513,26 @@ def build_plan(
             item.dest = str(_dated(dest, c.timemodified))
             continue
 
-        if local_by_size.get(c.filesize):
-            item.reason = "same-size local file(s) exist; content is compared after download"
+        if local_by_size.get(c.filesize) and not item.reason:
+            item.reason = "same-size local file(s) exist; content is compared when downloading"
     return items
+
+
+def _still_on_disk(prev: dict, local_by_size: dict[int, list[Path]]) -> Path | None:
+    """The filed copy, or an identical file the user moved elsewhere in the course folder."""
+    dest = prev.get("dest")
+    if dest and Path(dest).is_file():
+        return Path(dest)
+    size, digest = prev.get("size"), prev.get("sha256")
+    if size is None or not digest:
+        return None
+    for p in local_by_size.get(int(size), []):
+        try:
+            if sha256_file(p) == digest:
+                return p
+        except OSError:
+            continue
+    return None
 
 
 def _is_within(p: Path, parent: Path) -> bool:
@@ -482,8 +544,8 @@ def _is_within(p: Path, parent: Path) -> bool:
 
 
 def _dated(dest: Path, ts: int) -> Path:
-    stamp = time.strftime("%Y-%m-%d", time.localtime(ts or time.time()))
-    return dest.with_name(f"{dest.stem} (Moodle {stamp}){dest.suffix}")
+    stamp = local_dt(ts or time.time()).strftime("%Y-%m-%d")
+    return dest.with_name(f"{dest.stem.rstrip()} (Moodle {stamp}){dest.suffix}")
 
 
 # --- execution ----------------------------------------------------------------
@@ -496,72 +558,90 @@ def execute_plan(
     extract_zips: bool = False,
     dry_run: bool = True,
     manifest: Manifest | None = None,
+    max_zip_mb: float = 2000,
 ) -> dict:
-    """Download/compare files. In dry_run, only size-matched candidates are
-    downloaded (to the cache) so the plan can tell 'identical copy exists'."""
+    """Download and file the planned items. A dry run downloads nothing and writes nothing."""
+    if dry_run:
+        return {"filed": [], "errors": []}
     manifest = manifest or Manifest()
     local_by_size = _index_local(course_dir)
-    tmp_dir = cache_dir() / "tmp"
     filed, errors = [], []
-    recorded = False
 
-    for item in items:
-        c = item._cand
-        if c is None or item.status not in ("new", "conflict", "updated"):
-            continue
-        same_size = local_by_size.get(c.filesize, [])
-        if dry_run and not same_size:
-            continue
-        try:
-            tmp, size, digest = client.download_to_temp(c.fileurl, tmp_dir)
-        except Exception as e:  # noqa: BLE001
-            item.status, item.reason = "error", str(e)
-            errors.append({"file": item.file, "error": str(e)})
-            continue
-        try:
-            match = next((p for p in local_by_size.get(size, []) if sha256_file(p) == digest), None)
-            if match:
-                item.status, item.reason, item.dest = "present", f"identical content already at {match}", str(match)
-                # recorded even in dry runs (only the app's own state file is written), so the
-                # next run does not have to download the file again just to compare it
-                manifest.put(c.key, timemodified=c.timemodified, size=size, sha256=digest, dest=str(match), course_id=course_id)
-                recorded = True
+    tmp_root = cache_dir()
+    tmp_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="file-", dir=tmp_root) as tmp_name:
+        tmp_dir = Path(tmp_name)
+        for item in items:
+            c = item._cand
+            if c is None or item.status not in ("new", "conflict", "updated"):
                 continue
-            if dry_run:
-                item.reason = "same size but different content"
+            try:
+                tmp, size, digest = client.download_to_temp(c.fileurl, tmp_dir)
+            except Exception as e:  # noqa: BLE001 - one broken file must not stop the others
+                item.status, item.reason = "error", str(e)
+                errors.append({"file": item.file, "error": str(e)})
                 continue
-            final = place_file_no_overwrite(tmp, Path(item.dest))
-            item.dest = str(final)
-            # files filed in this run are not added to local_by_size on purpose: Moodle sometimes
-            # has the same file in two weeks, and each week's folder should still get its copy.
-            manifest.put(c.key, timemodified=c.timemodified, size=size, sha256=digest, dest=str(final), course_id=course_id)
-            entry = {"file": item.file, "dest": str(final), "category": item.category}
-            if extract_zips and final.suffix.lower() == ".zip":
-                entry["extracted"] = _extract_zip_safely(final)
-            filed.append(entry)
-        finally:
-            if tmp.exists():
-                tmp.unlink()
+            try:
+                match = next((p for p in local_by_size.get(size, []) if _same_digest(p, digest)), None)
+                if match:
+                    item.status, item.reason, item.dest = "present", f"identical content already at {match}", str(match)
+                    manifest.put(c.key, timemodified=c.timemodified, size=size, sha256=digest, dest=str(match),
+                                 course_id=course_id)
+                    continue
+                final = place_file_no_overwrite(tmp, Path(item.dest))
+                item.dest = str(final)
+                # files filed in this run are not added to local_by_size on purpose: Moodle sometimes
+                # has the same file in two weeks, and each week's folder should still get its copy.
+                manifest.put(c.key, timemodified=c.timemodified, size=size, sha256=digest, dest=str(final),
+                             course_id=course_id)
+                entry: dict[str, Any] = {"file": item.file, "dest": str(final), "category": item.category}
+                if extract_zips and final.suffix.lower() == ".zip":
+                    entry["extracted"] = _extract_zip_safely(final, max_total=int(max_zip_mb * 1024 * 1024))
+                filed.append(entry)
+            except OSError as e:
+                item.status, item.reason = "error", f"{e.strerror or e}"
+                errors.append({"file": item.file, "error": f"could not save: {e.strerror or e}"})
+            finally:
+                tmp.unlink(missing_ok=True)
 
-    if not dry_run or recorded:
-        manifest.save()
+    manifest.save()
     return {"filed": filed, "errors": errors}
 
 
-def _extract_zip_safely(zpath: Path) -> dict:
-    """Extract next to the zip into a folder named after it; skip files that exist."""
+def _same_digest(path: Path, digest: str) -> bool:
+    try:
+        return sha256_file(path) == digest
+    except OSError:
+        return False
+
+
+ZIP_MAX_ENTRIES = 20_000
+
+
+def _extract_zip_safely(zpath: Path, max_total: int = 2000 << 20, max_entries: int = ZIP_MAX_ENTRIES) -> dict:
+    """Extract next to the zip into a folder named after it; skip files that exist.
+
+    Zip bombs are refused before writing (too many entries, or too large uncompressed per the
+    headers) and stopped while writing (headers can lie)."""
     target = zpath.with_suffix("")
-    out = {"dir": str(target), "written": 0, "skipped_existing": 0}
+    out: dict[str, Any] = {"dir": str(target), "written": 0, "skipped_existing": 0}
+    written_bytes = 0
     try:
         with zipfile.ZipFile(zpath) as zf:
             entries = [i for i in zf.infolist()
                        if not i.filename.startswith("__MACOSX/") and not i.filename.endswith(".DS_Store")]
+            if len(entries) > max_entries:
+                out["error"] = f"not extracted: {len(entries)} entries (limit {max_entries})"
+                return out
+            declared = sum(i.file_size for i in entries)
+            if declared > max_total:
+                out["error"] = f"not extracted: {declared / 1e6:.0f} MB uncompressed (limit {max_total / 1e6:.0f} MB)"
+                return out
             # "x.zip" containing a single top folder "x/" is unpacked as x/..., not x/x/...
             tops = {i.filename.replace("\\", "/").split("/")[0] for i in entries}
             strip = len(tops) == 1 and nfc(next(iter(tops))) == nfc(target.name) and any("/" in i.filename for i in entries)
             for info in entries:
-                name = info.filename
-                parts = [safe_name(p) for p in name.replace("\\", "/").split("/") if p and p not in (".", "..")]
+                parts = [safe_name(p) for p in info.filename.replace("\\", "/").split("/") if p and p not in (".", "..")]
                 if strip:
                     parts = parts[1:]
                 if not parts or info.is_dir():
@@ -573,9 +653,27 @@ def _extract_zip_safely(zpath: Path) -> dict:
                     out["skipped_existing"] += 1
                     continue
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(info) as src, open(dest, "xb") as dst:
-                    shutil.copyfileobj(src, dst)
+                try:
+                    with zf.open(info) as src, open(dest, "xb") as dst:
+                        while chunk := src.read(1 << 20):
+                            written_bytes += len(chunk)
+                            if written_bytes > max_total:
+                                raise _ZipTooLarge
+                            dst.write(chunk)
+                except FileExistsError:
+                    out["skipped_existing"] += 1
+                    continue
+                except BaseException:
+                    dest.unlink(missing_ok=True)  # only our own half-written file
+                    raise
                 out["written"] += 1
-    except zipfile.BadZipFile as e:
-        out["error"] = str(e)
+    except _ZipTooLarge:
+        out["error"] = f"stopped: more than {max_total / 1e6:.0f} MB uncompressed"
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, ValueError, OSError) as e:
+        # RuntimeError: encrypted entry; NotImplementedError: unsupported compression
+        out["error"] = f"{type(e).__name__}: {e}"
     return out
+
+
+class _ZipTooLarge(Exception):
+    pass

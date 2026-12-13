@@ -7,9 +7,9 @@ come from core_calendar_get_calendar_events, whose timeend 0 means "no end".
 from __future__ import annotations
 
 import re
-from typing import Any, Callable
-
-from mcp.server.mcpserver.exceptions import ToolError
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from .client import MoodleError
 
@@ -52,15 +52,22 @@ def action_events(call: Call, start: int, end: int | None = None, course_id: int
 
 
 def group_ids(call: Call, course_ids: list[int]) -> list[int]:
-    """Groups the user is in. A course that refuses the call just contributes no group events."""
-    ids: list[int] = []
-    for cid in course_ids:
+    """Groups the user is in. A course that refuses the call just contributes no group events;
+    any other exception is a bug and is raised."""
+
+    def one(cid: int) -> list[int]:
         try:
             res = call("core_group_get_course_user_groups", courseid=cid) or {}
-        except (MoodleError, ToolError):
-            continue
-        ids += [g["id"] for g in res.get("groups") or [] if g.get("id")]
-    return ids
+        except MoodleError:
+            return []
+        return [g["id"] for g in res.get("groups") or [] if g.get("id")]
+
+    if len(course_ids) <= 1:
+        chunks = [one(cid) for cid in course_ids]
+    else:
+        with ThreadPoolExecutor(max_workers=min(6, len(course_ids))) as ex:
+            chunks = list(ex.map(one, course_ids))
+    return [gid for chunk in chunks for gid in chunk]
 
 
 def calendar_events(call: Call, start: int, end: int | None, course_ids: list[int]) -> list[dict]:

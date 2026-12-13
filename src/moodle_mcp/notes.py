@@ -1,20 +1,23 @@
-"""Page activities and external links (Dynexite, Opencast, Zoom, Jupyter, Git).
+"""Page activities, book chapters and external links (Dynexite, Opencast, Zoom, Jupyter, Git).
 
-Filed as text under <course>/_Seiten & Links/, never overwriting an existing file.
+Pages and links are filed as text under <course>/_Seiten & Links/, never overwriting an
+existing file. A changed page is saved beside the old file as "Name (Moodle YYYY-MM-DD).txt",
+once: a later run finds the identical copy and writes nothing.
 """
 
 from __future__ import annotations
 
-import hashlib
-import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .client import MoodleClient, MoodleError, place_file_no_overwrite
-from .util import html_to_text, safe_name
+from .util import html_to_text, loose, nfc, redact, safe_name
+
+__all__ = ["NOTES_DIR", "Note", "collect_notes", "sync_notes", "link_kind", "redact", "book_chapters", "chapter_text"]
 
 NOTES_DIR = "_Seiten & Links"
 _URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
@@ -43,14 +46,6 @@ def link_kind(url: str | None) -> str | None:
         if pat.search(blob) or pat.search(host):
             return name
     return None
-
-
-def redact(text: str | None) -> str:
-    if not text:
-        return ""
-    text = re.sub(r"(token=)[A-Za-z0-9._~-]+", r"\1***", text)
-    text = re.sub(r"(tokenpluginfile\.php/)[A-Za-z0-9]+/", r"\1***/", text)
-    return text
 
 
 @dataclass
@@ -82,8 +77,9 @@ def _section_of(contents: list[dict]) -> dict[int, str]:
     return out
 
 
-def collect_notes(client: MoodleClient, course_id: int) -> list[Note]:
-    contents = client.call("core_course_get_contents", courseid=course_id)
+def collect_notes(client: MoodleClient, course_id: int, contents: list[dict] | None = None) -> list[Note]:
+    if contents is None:
+        contents = client.call("core_course_get_contents", courseid=course_id)
     sections = _section_of(contents)
     notes: list[Note] = []
     seen: set[str] = set()
@@ -91,8 +87,8 @@ def collect_notes(client: MoodleClient, course_id: int) -> list[Note]:
     pages = _call(client, "mod_page_get_pages_by_courses", courseids=[course_id]) or {}
     for p in pages.get("pages") or []:
         cmid = p.get("coursemodule")
-        body = html_to_text(redact(p.get("content") or ""), 20_000)
-        intro = html_to_text(redact(p.get("intro") or ""), 2000)
+        body = html_to_text(p.get("content") or "", 20_000)
+        intro = html_to_text(p.get("intro") or "", 2000)
         text = body or intro
         if not text and not p.get("name"):
             continue
@@ -111,6 +107,7 @@ def collect_notes(client: MoodleClient, course_id: int) -> list[Note]:
         if u.get("coursemodule") and u.get("externalurl"):
             external[u["coursemodule"]] = u["externalurl"]
 
+    moodle_host = urlsplit(client.base_url).netloc
     for sec in contents:
         sname = html_to_text(sec.get("name")) or "Allgemein"
         for mod in sec.get("modules") or []:
@@ -125,8 +122,6 @@ def collect_notes(client: MoodleClient, course_id: int) -> list[Note]:
             if modname in _LINK_MODS:
                 blob = " ".join(filter(None, [mod.get("description"), mod.get("url")]))
                 found += _URL_RE.findall(html_to_text(blob) + " " + (blob or ""))
-            # pages already filed; still pick external links out of other modules' descriptions only for link mods
-            moodle_host = urlsplit(client.base_url).netloc
             for raw in found:
                 url = redact(raw).rstrip(".,)")
                 if not url.startswith("http"):
@@ -151,6 +146,43 @@ def collect_notes(client: MoodleClient, course_id: int) -> list[Note]:
     return notes
 
 
+# --- Books ---------------------------------------------------------------------------
+
+def book_chapters(client: MoodleClient, course_id: int, contents: list[dict] | None = None) -> list[dict]:
+    """Chapters of book activities, in book order. Text is fetched separately (chapter_text)."""
+    if contents is None:
+        contents = client.call("core_course_get_contents", courseid=course_id)
+    out = []
+    for sec in contents:
+        sname = html_to_text(sec.get("name")) or "Allgemein"
+        for mod in sec.get("modules") or []:
+            if mod.get("modname") != "book":
+                continue
+            book = html_to_text(mod.get("name"))
+            for f in mod.get("contents") or []:
+                if f.get("type") != "file" or f.get("filename") != "index.html" or not f.get("fileurl"):
+                    continue
+                chapter = (f.get("filepath") or "").strip("/")
+                title = html_to_text(f.get("content")) or f"Chapter {chapter}"
+                out.append({
+                    "cmid": mod["id"], "book": book, "chapter_id": int(chapter) if chapter.isdigit() else None,
+                    "name": f"{book} › {title}", "section": sname, "fileurl": f["fileurl"],
+                    "modified": int(f.get("timemodified") or 0),
+                    "url": f"{client.base_url}/mod/book/view.php?id={mod['id']}"
+                           + (f"&chapterid={chapter}" if chapter.isdigit() else ""),
+                })
+    return out
+
+
+def chapter_text(client: MoodleClient, fileurl: str, max_bytes: int = 4 << 20) -> str:
+    with tempfile.TemporaryDirectory(prefix="moodle-book-") as tmp:
+        path, _size, _digest = client.download_to_temp(fileurl, Path(tmp), max_bytes=max_bytes)
+        html = path.read_text(encoding="utf-8", errors="replace")
+    return html_to_text(html, 40_000)
+
+
+# --- Filing ----------------------------------------------------------------------------
+
 def _dest(course_dir: Path, note: Note) -> Path:
     return course_dir / NOTES_DIR / safe_name(note.section or "Allgemein", "Abschnitt") / f"{safe_name(note.name, note.kind)}.txt"
 
@@ -161,51 +193,76 @@ def _render(note: Note) -> str:
         lines.append(f"kind: {note.host_kind}")
     if note.url:
         lines.append(note.url)
-    if note.kind == "page" and note.body:
-        lines += ["", note.body]
-    elif note.kind == "link" and note.body and note.body != note.url:
+    if note.kind == "page" and note.body or note.kind == "link" and note.body and note.body != note.url:
         lines += ["", note.body]
     return "\n".join(lines).rstrip() + "\n"
 
 
-def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: bool = True) -> dict:
-    """Write new or changed pages/links. An existing file is never replaced."""
+def _versions(dest: Path) -> list[Path]:
+    """dest and the copies written beside it: 'X.txt', 'X (Moodle 2026-01-31).txt', 'X (2).txt'..."""
+    if not dest.parent.is_dir():
+        return []
+    pat = re.compile(
+        rf"^{re.escape(nfc(dest.stem).rstrip())}(?: \(Moodle \d{{4}}-\d{{2}}-\d{{2}}\))?(?: \(\d+\))?"
+        rf"{re.escape(dest.suffix)}$"
+    )
+    return [p for p in dest.parent.iterdir() if p.is_file() and pat.match(nfc(p.name))]
+
+
+def _same_text(path: Path, key: str) -> bool:
+    try:
+        return loose(path.read_text(encoding="utf-8", errors="replace")) == key
+    except OSError:
+        return False
+
+
+def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: bool = True,
+               only_cmids: set[int] | None = None) -> dict:
+    """Write new or changed pages/links. An existing file is never replaced.
+
+    A note counts as present when the file or any copy beside it has the same text, ignoring
+    layout (so a formatting change in this tool does not create copies).
+    only_cmids: limit to these activities (the sections chosen in file_new_material)."""
     try:
         notes = collect_notes(client, course_id)
     except MoodleError as e:
         return {"ok": False, "error": str(e), "items": []}
+    if only_cmids is not None:
+        notes = [n for n in notes if n.cmid in only_cmids]
     items = []
-    for note in notes:
-        dest = _dest(course_dir, note)
-        body = _render(note).encode("utf-8")
-        digest = hashlib.sha256(body).hexdigest()
-        status = "new"
-        if dest.exists():
-            try:
-                same = hashlib.sha256(dest.read_bytes()).hexdigest() == digest
-            except OSError:
-                same = False
-            status = "present" if same else "updated"
-        rel = str(dest.relative_to(course_dir))
-        item = {"path": rel, "status": status, "kind": note.kind, "name": note.name,
-                "host_kind": note.host_kind, "url": note.url, "cmid": note.cmid}
-        if not dry_run and status != "present":
-            tmp_dir = course_dir / ".moodle-tmp"
-            tmp_dir.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(prefix="note-", suffix=".txt", dir=tmp_dir)
-            os.close(fd)
-            tmp = Path(tmp_name)
-            tmp.write_bytes(body)
-            target = dest
-            if status == "updated":
-                stamp = note.modified or 0
-                import time
-                day = time.strftime("%Y-%m-%d", time.localtime(stamp or time.time()))
-                target = dest.with_name(f"{dest.stem} (Moodle {day}){dest.suffix}")
-            final = place_file_no_overwrite(tmp, target)
-            item["path"] = str(final.relative_to(course_dir))
-            item["wrote"] = True
-        items.append({k: v for k, v in item.items() if v is not None})
+    tmp_ctx = None
+    try:
+        for note in notes:
+            dest = _dest(course_dir, note)
+            text = _render(note)
+            key = loose(text)
+            versions = _versions(dest)
+            if not versions:
+                status = "new"
+            elif any(_same_text(p, key) for p in versions):
+                status = "present"
+            else:
+                status = "updated"
+            item = {"path": str(dest.relative_to(course_dir)), "status": status, "kind": note.kind, "name": note.name,
+                    "host_kind": note.host_kind, "url": note.url, "cmid": note.cmid}
+            if not dry_run and status != "present":
+                if tmp_ctx is None:
+                    course_dir.mkdir(parents=True, exist_ok=True)
+                    tmp_ctx = tempfile.TemporaryDirectory(prefix=".moodle-tmp-", dir=course_dir)
+                fd, tmp_name = tempfile.mkstemp(prefix="note-", suffix=".txt", dir=tmp_ctx.name)
+                with open(fd, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                target = dest
+                if status == "updated":
+                    day = time.strftime("%Y-%m-%d", time.localtime(note.modified or time.time()))
+                    target = dest.with_name(f"{dest.stem.rstrip()} (Moodle {day}){dest.suffix}")
+                final = place_file_no_overwrite(Path(tmp_name), target)
+                item["path"] = str(final.relative_to(course_dir))
+                item["wrote"] = True
+            items.append({k: v for k, v in item.items() if v is not None})
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
     return {
         "ok": True,
         "dir": str(course_dir / NOTES_DIR),
@@ -216,16 +273,13 @@ def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: 
 
 
 def pages_for_tool(client: MoodleClient, course_id: int, cmid: int | None = None, limit: int = 8000) -> list[dict]:
+    """Page activities as text (kept for scripts; the course_pages tool pages and adds books)."""
     out = []
     for n in collect_notes(client, course_id):
         if n.kind != "page" or (cmid and n.cmid != cmid):
             continue
-        text = n.body
-        out.append({
-            "cmid": n.cmid, "name": n.name, "section": n.section, "url": n.url,
-            "truncated": len(text) > limit,
-            "content": text[:limit],
-        })
+        out.append({"cmid": n.cmid, "name": n.name, "section": n.section, "url": n.url,
+                    "chars": len(n.body), "truncated": len(n.body) > limit, "content": n.body[:limit]})
     return out
 
 

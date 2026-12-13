@@ -1,7 +1,9 @@
 """JSON endpoints for moodle-sync: grades, assignments (+ submitting), forums (+ replying),
 and in-app activity views (page, quiz, assignment, forum).
 
-Writes to Moodle happen only in submit() and reply(). Call those only after the user confirms.
+Writes to Moodle happen only in submit() and reply(). moodle-sync calls them only after
+prepare_submission() / prepare_reply() passed, `allow_writes = true` is set in sync.toml and
+the user confirmed (see sync.write_gate). The prepare_* functions write nothing.
 """
 
 from __future__ import annotations
@@ -12,7 +14,6 @@ from pathlib import Path
 
 from .client import MoodleClient, MoodleError
 from .util import html_to_text
-
 
 # --- helpers ---------------------------------------------------------------------
 
@@ -58,7 +59,9 @@ def grades(client: MoodleClient, course_ids: list[int]) -> dict:
                 pct, _ = _grade(gi.get("percentageformatted"))
                 rng, _ = _grade(gi.get("rangeformatted"))
                 out.append({
-                    "id": gi.get("id"), "name": html_to_text(gi.get("itemname")) or ("Course total" if gi.get("itemtype") == "course" else gi.get("itemtype")),
+                    "id": gi.get("id"),
+                    "name": html_to_text(gi.get("itemname"))
+                    or ("Course total" if gi.get("itemtype") == "course" else gi.get("itemtype")),
                     "type": gi.get("itemmodule") or gi.get("itemtype"), "category": gi.get("itemtype") == "category",
                     "total": gi.get("itemtype") == "course",
                     "grade": g, "result": state, "percentage": pct, "range": rng,
@@ -68,7 +71,7 @@ def grades(client: MoodleClient, course_ids: list[int]) -> dict:
         return out
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        all_items = dict(zip(course_ids, pool.map(items, course_ids)))
+        all_items = dict(zip(course_ids, pool.map(items, course_ids), strict=True))
     courses = []
     for cid in course_ids:
         its = all_items.get(cid, [])
@@ -175,28 +178,86 @@ def assignment(client: MoodleClient, aid: int, course_ids: list[int]) -> dict:
     return {"ok": False, "errors": [f"assignment {aid} not found in your courses"]}
 
 
+def _paragraphs(text: str) -> str:
+    return "<p>" + html.escape(text).replace("\n\n", "</p><p>").replace("\n", "<br>") + "</p>"
+
+
+def _type_ok(path: Path, types: list[str]) -> bool:
+    """Checks the extension when the assignment lists plain extensions. Moodle type groups
+    ("document", "image", ...) cannot be checked here and are left to Moodle."""
+    exts = [t.strip().lower() for t in types if t.strip()]
+    if not exts or any(not t.startswith(".") for t in exts):
+        return True
+    return path.suffix.lower() in exts
+
+
+def _prepare(client: MoodleClient, aid: int, files: list[str], text: str | None, final: bool,
+             accept_statement: bool, course_ids: list[int]) -> tuple[dict | None, dict, list[Path], dict]:
+    """Everything that can be checked before anything is uploaded.
+    Returns (error result or None, assignment config, file paths, preview)."""
+    paths = [Path(f).expanduser() for f in files]
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        return {"ok": False, "errors": [f"file not found: {m}" for m in missing]}, {}, [], {}
+    detail = assignment(client, aid, course_ids)
+    if not detail.get("ok"):
+        return detail, {}, [], {}
+    a = detail["assignment"]
+    cfg = a["config"]
+    status = a.get("status") or {}
+    errors = []
+    if a.get("no_submission"):
+        errors.append("this assignment takes no submissions on Moodle")
+    if status and not status.get("can_edit", True):
+        errors.append("Moodle does not allow changing this submission now (closed, locked or already submitted)")
+    if paths and not cfg["files_enabled"]:
+        errors.append("this assignment does not accept file submissions")
+    if text is not None and not cfg["text_enabled"]:
+        errors.append("this assignment does not accept online text")
+    if text is not None and not text.strip():
+        errors.append("the online text is empty")
+    if cfg["max_files"] and len(paths) > cfg["max_files"]:
+        errors.append(f"at most {cfg['max_files']} file(s) allowed")
+    for p in paths:
+        if cfg["max_bytes"] and p.stat().st_size > cfg["max_bytes"]:
+            errors.append(f"{p.name} is larger than the limit of {cfg['max_bytes']} bytes")
+        if not _type_ok(p, cfg["file_types"]):
+            errors.append(f"{p.name}: allowed types are {', '.join(cfg['file_types'])}")
+    if not paths and text is None:
+        errors.append("nothing to submit")
+    if final and cfg["drafts"] and cfg["statement"] and not accept_statement:
+        errors.append("accept the submission statement first (--accept-statement)")
+    preview = {
+        "action": "submit", "assignment_id": aid, "assignment": a.get("name"), "course_id": a.get("course_id"),
+        "due": a.get("due"), "files": [{"name": p.name, "size": p.stat().st_size} for p in paths],
+        "text_chars": len(text) if text else 0,
+        "replaces": [f.get("name") for f in status.get("files") or []],
+        "submit_for_grading": bool(final and cfg["drafts"]),
+        "statement": cfg["statement"], "statement_accepted": bool(accept_statement) if cfg["statement"] else None,
+    }
+    if errors:
+        return {"ok": False, "errors": errors, "preview": preview}, cfg, paths, preview
+    return None, cfg, paths, preview
+
+
+def prepare_submission(client: MoodleClient, aid: int, files: list[str], text: str | None, final: bool,
+                       accept_statement: bool, course_ids: list[int]) -> dict:
+    """Checks a submission and describes it. Writes nothing."""
+    err, _cfg, _paths, preview = _prepare(client, aid, files, text, final, accept_statement, course_ids)
+    return err or {"ok": True, "errors": [], "preview": preview}
+
+
 def submit(client: MoodleClient, aid: int, files: list[str], text: str | None, final: bool,
            accept_statement: bool, course_ids: list[int]) -> dict:
     """Upload files to a draft area and save them as the submission (replaces the current submission files)."""
-    for f in files:
-        if not Path(f).is_file():
-            return {"ok": False, "errors": [f"file not found: {f}"]}
-    detail = assignment(client, aid, course_ids)
-    if not detail.get("ok"):
-        return detail
-    cfg = detail["assignment"]["config"]
-    if files and not cfg["files_enabled"]:
-        return {"ok": False, "errors": ["this assignment does not accept file submissions"]}
-    if cfg["max_files"] and len(files) > cfg["max_files"]:
-        return {"ok": False, "errors": [f"at most {cfg['max_files']} file(s) allowed"]}
+    err, cfg, paths, _preview = _prepare(client, aid, files, text, final, accept_statement, course_ids)
+    if err:
+        return err
     plugindata: dict = {}
-    if files:
-        plugindata["files_filemanager"] = client.upload_draft([Path(f) for f in files])
-    if text is not None and cfg["text_enabled"]:
-        body = "<p>" + html.escape(text).replace("\n\n", "</p><p>").replace("\n", "<br>") + "</p>"
-        plugindata["onlinetext_editor"] = {"text": body, "format": 1, "itemid": 0}
-    if not plugindata:
-        return {"ok": False, "errors": ["nothing to submit"]}
+    if paths:
+        plugindata["files_filemanager"] = client.upload_draft(paths)
+    if text is not None:
+        plugindata["onlinetext_editor"] = {"text": _paragraphs(text), "format": 1, "itemid": 0}
     warnings = client.call("mod_assign_save_submission", assignmentid=aid, plugindata=plugindata) or []
     if warnings:
         return {"ok": False, "errors": [html_to_text(w.get("item", "") + " " + w.get("message", "")) for w in warnings]}
@@ -232,9 +293,28 @@ def discussions(client: MoodleClient, forum_id: int, page: int = 0) -> dict:
     return {"ok": True, "errors": [], "discussions": out}
 
 
+def prepare_reply(client: MoodleClient, post_id: int, subject: str, message: str) -> dict:
+    """Checks a forum reply and describes it. Writes nothing."""
+    preview: dict = {"action": "reply", "post_id": post_id, "subject": subject, "chars": len(message or ""),
+                     "message": (message or "")[:500]}
+    if not (message or "").strip():
+        return {"ok": False, "errors": ["the message is empty"], "preview": preview}
+    try:
+        post = client.call("mod_forum_get_discussion_post", postid=post_id).get("post") or {}
+    except MoodleError:
+        post = {}
+    if post:
+        preview["in_reply_to"] = html_to_text(post.get("subject"))
+        if (post.get("capabilities") or {}).get("reply") is False:
+            return {"ok": False, "errors": ["you cannot reply to this post"], "preview": preview}
+    return {"ok": True, "errors": [], "preview": preview}
+
+
 def reply(client: MoodleClient, post_id: int, subject: str, message: str) -> dict:
-    body = "<p>" + html.escape(message).replace("\n\n", "</p><p>").replace("\n", "<br>") + "</p>"
-    res = client.call("mod_forum_add_discussion_post", postid=post_id, subject=subject, message=body,
+    pre = prepare_reply(client, post_id, subject, message)
+    if not pre["ok"]:
+        return pre
+    res = client.call("mod_forum_add_discussion_post", postid=post_id, subject=subject, message=_paragraphs(message),
                       messageformat=1)
     return {"ok": True, "errors": [], "post_id": res.get("postid")}
 
