@@ -113,6 +113,41 @@ def test_notebook_and_broken_notebook(tmp_path):
     assert bad["ok"] is False and "notebook" in bad["error"]
 
 
+def _pdf(path, texts):
+    """A small real PDF with one line of text per page."""
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(texts)))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Count {len(texts)} /Kids [{kids}] >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for i, text in enumerate(texts):
+        stream = f"BT /F1 12 Tf 30 200 Td ({text}) Tj ET"
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents {5 + 2 * i} 0 R "
+                       "/Resources << /Font << /F1 3 0 R >> >> >>")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    body, offsets = "%PDF-1.4\n", []
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += f"{number} 0 obj\n{obj}\nendobj\n"
+    table = "".join(f"{o:010d} 00000 n \n" for o in offsets)
+    body += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}"
+             f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(body)}\n%%EOF\n")
+    path.write_bytes(body.encode("ascii"))
+    return path
+
+
+def test_pdf_pages_and_a_moodle_name_with_a_space(tmp_path):
+    pdf = _pdf(tmp_path / "skript.pdf", ["Kapitel eins", "Kapitel zwei", "Kapitel drei"])
+    whole = extract_text(pdf, 1000)
+    assert whole["kind"] == "pdf" and whole["pages"] == 3 and whole["pages_read"] == "1-3" and not whole["truncated"]
+    assert "--- page 2 ---\nKapitel zwei" in whole["text"]
+    part = extract_text(pdf, 1000, pages="2-")
+    assert part["pages_read"] == "2-3" and "eins" not in part["text"] and "Kapitel drei" in part["text"]
+    first = extract_text(pdf, 200, pages="1-2")  # 200 characters is the smallest window
+    assert first["chars"] < 200 and "next_offset" not in first
+    # a temporary copy is read by its Moodle name, also when that name ends with a space
+    copy = pdf.rename(tmp_path / "download.part")
+    assert can_extract("Skript.PDF ") and extract_text(copy, 1000, name="Skript.PDF ")["pages"] == 3
+
+
 def test_zip_is_listed_not_unpacked(tmp_path):
     got = extract_text(_zip(tmp_path / "code.zip", {"src/main.c": "int main(){}"}), 1000)
     assert got["kind"] == "zip-listing" and "src/main.c" in got["text"]

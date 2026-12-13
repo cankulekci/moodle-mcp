@@ -40,7 +40,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Tool results are compact JSON in one text block (smaller; umlauts stay umlauts). This stays the output format: no `structuredContent` or `outputSchema`, which would send each result twice and add a schema per tool to every session. Keys are only added, not renamed or removed.
 - Times carry their UTC offset ("2026-12-15 23:59 Tue +01:00").
 - The default course folder is `~/Moodle`; an existing `~/Downloads/Ders` is still used. `MOODLE_DERS_DIR` still works.
-- `read_material` no longer keeps a copy of Moodle files in the cache. It reads from a temporary copy that is deleted afterwards, so the tool is read-only as declared. It no longer returns a `path` for Moodle files; use `download_files` to keep one.
+- `read_material` no longer keeps a copy of Moodle files in the cache. It reads from a temporary copy that is deleted afterwards, so the tool is read-only as declared. It no longer returns a `path` for Moodle files; use `download_files` to keep one. Copies that earlier versions left in the cache folder under `read/` are not deleted; remove that folder yourself if you want the space back.
 - `download_files` keeps its temporary downloads in a directory that is removed when the call ends.
 - Read calls are retried after timeouts and 429/502/503/504 answers (honouring `Retry-After`); calls that change data are never repeated. Short-lived caching and parallel requests make multi-course tools faster.
 - A new token from `moodle-mcp-token` is picked up on the next call, without restarting the server.
