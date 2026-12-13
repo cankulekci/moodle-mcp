@@ -34,7 +34,8 @@ def test_tool_list_and_hints():
         assert a.destructive_hint is False, name  # nothing deletes or overwrites
         assert a.read_only_hint is (name not in WRITES_LOCAL), name
         assert t.description and len(t.description) > 40, name
-        assert t.output_schema is None, name  # one compact JSON text block
+        # one compact JSON text block: no outputSchema in every session's tool list (see CONTRIBUTING)
+        assert t.output_schema is None, name
 
 
 def test_course_parameter_takes_ids_and_names():
@@ -84,6 +85,26 @@ def test_results_are_compact_utf8_json(monkeypatch):
     text = res.content[0].text
     assert '"fullname":"Übung & Prüfung"' in text and ": " not in text
     assert json.loads(text)["courses"][0]["id"] == 3
+    # the payload goes out once: one text block, no structuredContent copy of it
+    assert len(res.content) == 1 and res.structured_content is None and not res.is_error
+    wire = res.model_dump(by_alias=True, exclude_none=True)
+    assert "structuredContent" not in wire and wire["content"][0]["type"] == "text"
+
+
+def test_every_tool_returns_a_json_object():
+    """Tools return a dict, so the text block is always one JSON object clients can parse."""
+    import inspect
+
+    from moodle_mcp import tools_coursework, tools_overview
+
+    seen = set()
+    for module in (tools_calendar, tools_courses, tools_coursework, tools_overview):
+        for name, fn in vars(module).items():
+            if name in EXPECTED and inspect.isfunction(fn):
+                assert inspect.signature(fn).return_annotation in (dict, "dict"), name
+                seen.add(name)
+    assert seen == EXPECTED
+    assert app.to_result({"a": [1, 2], "p": app.Path("x")}).content[0].text == '{"a":[1,2],"p":"x"}'
 
 
 def test_course_names_resolve(monkeypatch):

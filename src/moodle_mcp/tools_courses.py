@@ -39,6 +39,7 @@ from .client import VERSION, MoodleError, place_unless_identical
 from .extract import can_extract, extract_text
 from .filing import Manifest, _section_labels, build_plan, execute_plan
 from .hubs import is_hub
+from .layout import Layout
 from .notes import book_chapters, chapter_text, collect_notes, link_kind, links_for_tool, sync_notes
 from .util import fmt_ts, fold, html_to_text, nfc, safe_name, timezone_name
 
@@ -86,6 +87,7 @@ def whoami() -> dict:
         "server_version": VERSION,
         "timezone": timezone_name(),
         "courses_dir": str(config.courses_dir()),
+        "layout": _layout_name(),
     })
 
 
@@ -203,6 +205,20 @@ def _course_folder(cid: int) -> Path:
         return resolve_local(folder)
     name = next((html_to_text(c.get("shortname") or c.get("fullname")) for c in _courses_raw() if c["id"] == cid), "")
     return resolve_local(safe_name(name, f"course-{cid}"))
+
+
+def _layout(cid: int | None) -> Layout:
+    """Folder names for a course: sync.toml (per course, then global), MOODLE_LAYOUT, else "de"."""
+    from .sync import layout_for  # imported late: sync.py is the CLI and not needed to start the server
+
+    return layout_for(cid)
+
+
+def _layout_name() -> str:
+    try:
+        return _layout(None).name
+    except config.ConfigError as e:  # whoami is the diagnosis tool: report, do not fail
+        return f"invalid: {e}"
 
 
 def _rel(path: Path, root: Path) -> str:
@@ -374,7 +390,8 @@ def file_new_material(
     sections: Annotated[list[int] | None, Field(description="Only these top-level section numbers.")] = None,
     exclude_module_ids: Annotated[list[int] | None, Field(description="Leave out these activities (cmids).")] = None,
     titles: Annotated[dict[str, str] | None, Field(
-        description='Titles for NEW folders, e.g. {"9": "Graphs"} or {"Übung 9": "...", "KGÜ 7": "..."}.')] = None,
+        description='Titles for NEW folders, e.g. {"9": "Graphs"} or {"Übung 9": "...", "KGÜ 7": "..."} '
+                    '(layout "en": "Exercise 9", "Group exercise 7").')] = None,
     extract_zips: bool = False,
     include_videos: bool = False,
     show_present: bool = False,
@@ -387,6 +404,11 @@ def file_new_material(
     lecture material -> '_Skript & Folien/', unclassifiable -> '_Neu von Moodle/<Section>/<Activity>/'.
     Only resource/folder activities and assignment attachments are filed into Übung folders.
     Page text and external links go to '_Seiten & Links/' (the notes field).
+    These are the default names (layout "de"). With the user's setting MOODLE_LAYOUT=en new folders
+    are named 'Exercise NN - <Title>/{Task,Solution,Slides}/', 'Small-group exercises/Group exercise NN',
+    '_Lecture notes & slides/', '_New from Moodle/', '_Pages & links/'. Existing folders are reused
+    under either name; whoami shows the layout. category and series in the result are fixed
+    identifiers (Aufgabe, Lösung, Folien, Skript, Unsortiert; Übung, KGÜ), not folder names.
 
     course_folder: folder inside the user's course folder (e.g. "info3"); remembered per course
       after the first real run.
@@ -400,10 +422,12 @@ def file_new_material(
     if not folder:
         raise ToolError("course_folder is required the first time (e.g. 'info3').")
     course_dir = resolve_local(folder)
+    lay = _layout(cid)
     c = client()
     c.invalidate("core_course_get_contents")  # a fresh view: the user expects what was just uploaded
     plan = build_plan(c, cid, course_dir, sections=sections, titles=titles,
-                      include_videos=include_videos, manifest=manifest, exclude_module_ids=exclude_module_ids)
+                      include_videos=include_videos, manifest=manifest, exclude_module_ids=exclude_module_ids,
+                      layout=lay)
     result = execute_plan(c, plan, course_dir, cid, extract_zips=extract_zips, dry_run=dry_run, manifest=manifest)
     if not dry_run:
         manifest.set_folder(cid, folder)
@@ -424,7 +448,7 @@ def file_new_material(
         out["errors"] = result["errors"]
     contents = _call("core_course_get_contents", courseid=cid)
     only = _section_cmids(contents, sections, set(exclude_module_ids or []))
-    notes = sync_notes(c, cid, course_dir, dry_run=dry_run, only_cmids=only)
+    notes = sync_notes(c, cid, course_dir, dry_run=dry_run, only_cmids=only, layout=lay)
     out["notes"] = compact({
         "dir": _rel(Path(notes["dir"]), course_dir) if notes.get("dir") else None,
         "counts": notes.get("counts"),

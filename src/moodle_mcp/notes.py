@@ -1,6 +1,7 @@
 """Page activities, book chapters and external links (Dynexite, Opencast, Zoom, Jupyter, Git).
 
-Pages and links are filed as text under <course>/_Seiten & Links/, never overwriting an
+Pages and links are filed as text under <course>/_Seiten & Links/ (layout "de"; "_Pages & links"
+in "en", see layout.py), never overwriting an
 existing file. A changed page is saved beside the old file as "Name (Moodle YYYY-MM-DD).txt",
 once: a later run finds the identical copy and writes nothing.
 """
@@ -15,11 +16,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .client import MoodleClient, MoodleError, place_file_no_overwrite
+from .layout import Layout, pick
+from .layout import configured as configured_layout
 from .util import html_to_text, loose, nfc, redact, safe_name
 
 __all__ = ["NOTES_DIR", "Note", "collect_notes", "sync_notes", "link_kind", "redact", "book_chapters", "chapter_text"]
 
-NOTES_DIR = "_Seiten & Links"
+NOTES_DIR = "_Seiten & Links"  # the "de" preset's name; kept for scripts that import it
+_NO_SECTION = "Allgemein"  # what collect_notes calls a section without a name (also in tool output)
 _URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
 
 # First match wins. Host and path, lowercased.
@@ -183,8 +187,13 @@ def chapter_text(client: MoodleClient, fileurl: str, max_bytes: int = 4 << 20) -
 
 # --- Filing ----------------------------------------------------------------------------
 
-def _dest(course_dir: Path, note: Note) -> Path:
-    return course_dir / NOTES_DIR / safe_name(note.section or "Allgemein", "Abschnitt") / f"{safe_name(note.name, note.kind)}.txt"
+def _dest(course_dir: Path, note: Note, layout: Layout) -> Path:
+    root = pick(course_dir, layout, "notes")
+    if (note.section or _NO_SECTION) == _NO_SECTION:
+        section_dir = pick(root, layout, "general")
+    else:
+        section_dir = root / safe_name(note.section, layout.section)
+    return section_dir / f"{safe_name(note.name, note.kind)}.txt"
 
 
 def _render(note: Note) -> str:
@@ -217,12 +226,14 @@ def _same_text(path: Path, key: str) -> bool:
 
 
 def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: bool = True,
-               only_cmids: set[int] | None = None) -> dict:
+               only_cmids: set[int] | None = None, layout: Layout | None = None) -> dict:
     """Write new or changed pages/links. An existing file is never replaced.
 
     A note counts as present when the file or any copy beside it has the same text, ignoring
     layout (so a formatting change in this tool does not create copies).
-    only_cmids: limit to these activities (the sections chosen in file_new_material)."""
+    only_cmids: limit to these activities (the sections chosen in file_new_material).
+    layout: names for folders that do not exist yet (default: MOODLE_LAYOUT, else "de")."""
+    layout = layout or configured_layout()
     try:
         notes = collect_notes(client, course_id)
     except MoodleError as e:
@@ -233,7 +244,7 @@ def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: 
     tmp_ctx = None
     try:
         for note in notes:
-            dest = _dest(course_dir, note)
+            dest = _dest(course_dir, note, layout)
             text = _render(note)
             key = loose(text)
             versions = _versions(dest)
@@ -265,7 +276,7 @@ def sync_notes(client: MoodleClient, course_id: int, course_dir: Path, dry_run: 
             tmp_ctx.cleanup()
     return {
         "ok": True,
-        "dir": str(course_dir / NOTES_DIR),
+        "dir": str(pick(course_dir, layout, "notes")),
         "dry_run": dry_run,
         "counts": {s: sum(1 for i in items if i["status"] == s) for s in ("new", "updated", "present")},
         "items": items,

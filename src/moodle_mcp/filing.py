@@ -4,6 +4,9 @@
     <Ders>/<course>/_Skript & Folien/          (lecture material without an Übung number)
     <Ders>/<course>/_Neu von Moodle/<Abschnitt>/<Modul>/   (anything we cannot classify)
 
+These are the names of the default preset "de"; layout.py holds the presets. A preset only
+names new folders: existing ones are found by the multilingual patterns below.
+
 Rules: never overwrite, never delete. Files that already exist locally (same
 name and size inside the Übung folder, or identical content anywhere in the
 course folder, or filed earlier according to the manifest) are skipped.
@@ -23,6 +26,8 @@ from typing import Any
 
 from .client import MoodleClient, MoodleError, place_file_no_overwrite, sha256_file, strip_query
 from .config import cache_dir, state_dir
+from .layout import Layout, category_dir, others, pick
+from .layout import configured as configured_layout
 from .util import fold, html_to_text, local_dt, nfc, safe_name
 
 try:  # POSIX only: serialises manifest updates between the MCP server and moodle-sync
@@ -31,9 +36,6 @@ except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
 
 CATEGORIES = ("Aufgabe", "Lösung", "Folien")
-SKRIPT_DIR_DEFAULT = "_Skript & Folien"
-UNSORTED_DIR = "_Neu von Moodle"
-KGUE_PARENT_DEFAULT = "Kleingruppenübungen"
 FILE_MODULES = {"resource", "folder"}  # plus files attached to assignments
 ARCHIVE_EXT = (".zip", ".tar.gz", ".tgz", ".tar")
 
@@ -45,7 +47,8 @@ _NUM_WORDS = (
 # "(?![./]\d{1,2}[./])": "Übung 12.05.2025" is a date, not Übung 12; "Übung 3.2" stays 3.
 NUM_RE = re.compile(rf"(?:{_NUM_WORDS})\s*(?:nr\.?|no\.?|nummer)?\s*[-_#.:]?\s*0*(\d{{1,2}})(?!\d)(?![./]\d{{1,2}}[./])")
 UEBUNG_DIR_RE = re.compile(r"^(?:uebung|ubung|blatt|exercise|sheet|tutorium)\s*0*(\d{1,2})(?!\d)")
-KGUE_DIR_RE = re.compile(r"^(?:kgue|kg|kleingruppenuebung|kleingruppe)\s*0*(\d{1,2})(?!\d)")
+KGUE_DIR_RE = re.compile(
+    r"^(?:kgue|kg|kleingruppenuebung|kleingruppe|(?:small[- ])?group exercise)\s*0*(\d{1,2})(?!\d)")
 # Kleingruppenübungen (small-group tutorials) are numbered separately from the Globalübung
 KGUE_RE = re.compile(r"kleingruppen|kgue|(?<![a-z])kg(?=uebung|loesung)")
 
@@ -162,18 +165,30 @@ def title_from(name: str) -> str | None:
     return t
 
 
-def series_root(course_dir: Path, series: str) -> Path:
+def _find_named(course_dir: Path, layout: Layout, field: str) -> Path | None:
+    """An existing folder named like this preset's `field` prefixes, else like another preset's."""
+    if not course_dir.is_dir():
+        return None
+    children = [c for c in sorted(course_dir.iterdir()) if c.is_dir()]
+    for lay in (layout, *others(layout)):
+        prefixes = getattr(lay, field)
+        for child in children:
+            if fold(child.name).lstrip("_ ").startswith(prefixes):
+                return child
+    return None
+
+
+def series_root(course_dir: Path, series: str, layout: Layout | None = None) -> Path:
     if series == "Übung":
         return course_dir
-    if course_dir.is_dir():
-        for child in sorted(course_dir.iterdir()):
-            if child.is_dir() and fold(child.name).lstrip("_ ").startswith("kleingruppen"):
-                return child
-    return course_dir / KGUE_PARENT_DEFAULT
+    layout = layout or configured_layout()
+    return _find_named(course_dir, layout, "group_parent_prefixes") or course_dir / layout.group_parent
 
 
-def find_uebung_dir(course_dir: Path, number: int, series: str = "Übung") -> Path | None:
-    root = series_root(course_dir, series)
+def find_uebung_dir(course_dir: Path, number: int, series: str = "Übung",
+                    layout: Layout | None = None) -> Path | None:
+    """The existing folder of exercise `number`, whatever preset (or person) named it."""
+    root = series_root(course_dir, series, layout)
     regex = UEBUNG_DIR_RE if series == "Übung" else KGUE_DIR_RE
     if not root.is_dir():
         return None
@@ -193,12 +208,9 @@ def archive_stem(filename: str) -> str | None:
     return None
 
 
-def find_skript_dir(course_dir: Path) -> Path:
-    if course_dir.is_dir():
-        for child in sorted(course_dir.iterdir()):
-            if child.is_dir() and fold(child.name).lstrip("_ ").startswith("skript"):
-                return child
-    return course_dir / SKRIPT_DIR_DEFAULT
+def find_skript_dir(course_dir: Path, layout: Layout | None = None) -> Path:
+    layout = layout or configured_layout()
+    return _find_named(course_dir, layout, "lecture_prefixes") or course_dir / layout.lecture
 
 
 def manifest_key(fileurl: str) -> str:
@@ -407,7 +419,10 @@ def build_plan(
     exclude_module_ids: list[int] | None = None,
     skip_sections: str | None = None,
     skip_modules: str | None = None,
+    layout: Layout | None = None,
 ) -> list[PlanItem]:
+    """layout: names for folders this plan creates (default: MOODLE_LAYOUT, else "de")."""
+    layout = layout or configured_layout()
     manifest = manifest or Manifest()
     titles = {str(k): v for k, v in (titles or {}).items()}
     excluded = set(exclude_module_ids or [])
@@ -422,12 +437,15 @@ def build_plan(
     new_dir_for: dict[tuple[str, int], Path] = {}
     for key in sorted({(ser, num) for _, ser, num, _, _ in classified if num is not None}):
         ser, n = key
-        existing = find_uebung_dir(course_dir, n, ser)
+        existing = find_uebung_dir(course_dir, n, ser, layout)
         if existing:
             new_dir_for[key] = existing
             continue
-        prefix = "Übung" if ser == "Übung" else "KGÜ"
-        title = titles.get(f"{prefix} {n}") or (titles.get(str(n)) if ser == "Übung" else None)
+        prefix = layout.exercise if ser == "Übung" else layout.group
+        # titles may be keyed with any preset's prefix: "Übung 9", "Exercise 9", "KGÜ 7", ...
+        named = (f"{lay.exercise if ser == 'Übung' else lay.group} {n}" for lay in (layout, *others(layout)))
+        title = next((titles[k] for k in named if titles.get(k)), None) or (
+            titles.get(str(n)) if ser == "Übung" else None)
         if not title:
             ranked = sorted(
                 (c for c, s2, num, cat, _ in classified if (s2, num) == key),
@@ -438,9 +456,10 @@ def build_plan(
                 if title:
                     break
         name = f"{prefix} {n:02d} - {safe_name(title)}" if title else f"{prefix} {n:02d}"
-        new_dir_for[key] = series_root(course_dir, ser) / name
+        new_dir_for[key] = series_root(course_dir, ser, layout) / name
 
-    skript_dir = find_skript_dir(course_dir)
+    skript_dir = find_skript_dir(course_dir, layout)
+    unsorted_dir = pick(course_dir, layout, "unsorted")
     items: list[PlanItem] = []
     for c, series, number, category, conf in classified:
         item = PlanItem(
@@ -461,12 +480,12 @@ def build_plan(
         # destination
         sub = _rel_subpath(c.filepath)
         if number is not None:
-            base = new_dir_for[(series, number)] / category
+            base = category_dir(new_dir_for[(series, number)], category, layout)
             scope = new_dir_for[(series, number)]
         elif category == "Skript":
             base, scope = skript_dir, skript_dir
         else:
-            base = course_dir / UNSORTED_DIR / safe_name(c.section_name or "Allgemein") / safe_name(c.module_name or "Modul")
+            base = unsorted_dir / safe_name(c.section_name or layout.general) / safe_name(c.module_name or layout.module)
             scope = course_dir
         dest = base.joinpath(*sub, safe_name(c.filename))
         item.dest = str(dest)

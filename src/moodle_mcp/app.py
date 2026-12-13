@@ -107,7 +107,11 @@ def _jsonable(value: Any) -> Any:
 
 
 def to_result(result: Any) -> CallToolResult:
-    """Compact JSON text: one block, no indentation, real UTF-8 (umlauts stay umlauts)."""
+    """Compact JSON text: one block, no indentation, real UTF-8 (umlauts stay umlauts).
+
+    Deliberately no structuredContent/outputSchema: the SDK would send every result twice
+    (indented text plus the structured copy) and put a schema per tool into each session's
+    tool list, for a reader that is a model. The keys are the contract; see CONTRIBUTING."""
     if isinstance(result, CallToolResult):
         return result
     text = result if isinstance(result, str) else json.dumps(
@@ -134,7 +138,7 @@ F = TypeVar("F", bound=Callable[..., Any])
 def tool(annotations: ToolAnnotations = RO, *, title: str | None = None) -> Callable[[F], F]:
     """Register a tool. The function itself stays a plain function returning data (tests, reuse);
     the registered wrapper turns Moodle/OS errors into readable tool errors and the result into
-    compact JSON."""
+    compact JSON (structured_output=False: the wrapper's CallToolResult is sent as it is)."""
 
     def deco(fn: F) -> F:
         if inspect.iscoroutinefunction(fn):

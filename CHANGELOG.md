@@ -30,12 +30,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `moodle-mcp --version` and `moodle-mcp --check`; `moodle-sync --version`; a `rwth-moodle-mcp` command so `uvx rwth-moodle-mcp` works.
 - `moodle-mcp-token --timeout`; `--forget` also removes the token from the `.env` files.
 - `moodle-sync`: `language = "auto" | "en" | "de" | "tr"` for notifications, `[abbreviations]` for short course labels, `--yes`, `--dry-run` previews for writes, `--size` for `--open`.
-- `whoami` reports the server version, the time zone and the course folder.
+- `whoami` reports the server version, the time zone, the course folder and the folder layout.
+- Folder layouts for filing: `de` (the default, unchanged) and `en` (`Exercise NN - Title/{Task,Solution,Slides}`, `Small-group exercises/Group exercise NN`, `_Lecture notes & slides`, `_New from Moodle`, `_Pages & links`, `_Attachments/<title>/{Task,Submission,Feedback}`). Set `MOODLE_LAYOUT=en`, or `layout = "en"` in `sync.toml` (top level or per course); `file_new_material`, `download_attachments` and `moodle-sync` all follow it. A layout only names new folders: existing ones are found under either name, so switching moves, renames and downloads nothing. `titles` also accepts `"Exercise 9"` / `"Group exercise 7"`.
 - About 110 offline tests: the HTTP client against a fake transport, token lookup, path confinement, text extraction, filing, notes, zip limits, the tool list and its hints, error messages, name privacy, calendar export, and the `moodle-sync` write gate.
 
 ### Changed
 - Every tool now sets all four MCP hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) explicitly.
-- Tool results are compact JSON in one text block (smaller; umlauts stay umlauts).
+- Tool results are compact JSON in one text block (smaller; umlauts stay umlauts). This stays the output format: no `structuredContent` or `outputSchema`, which would send each result twice and add a schema per tool to every session. Keys are only added, not renamed or removed.
 - Times carry their UTC offset ("2026-12-15 23:59 Tue +01:00").
 - The default course folder is `~/Moodle`; an existing `~/Downloads/Ders` is still used. `MOODLE_DERS_DIR` still works.
 - `read_material` no longer keeps a copy of Moodle files in the cache. It reads from a temporary copy that is deleted afterwards, so the tool is read-only as declared. It no longer returns a `path` for Moodle files; use `download_files` to keep one.

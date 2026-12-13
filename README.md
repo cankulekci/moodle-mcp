@@ -126,6 +126,7 @@ Environment variables, or lines in one of the `.env` files above:
 | `MOODLE_COURSES_DIR` | `~/Moodle` (or `~/Downloads/Ders` if that exists) | Where course files go. `MOODLE_DERS_DIR` is the older name |
 | `MOODLE_EXTRA_DIRS` | – | More folders the tools may read and write, separated by `:` |
 | `MOODLE_TIMEZONE` | `Europe/Berlin` | Time zone of all times in tool output (each carries its UTC offset) |
+| `MOODLE_LAYOUT` | `de` | Names of new folders when filing: `de` (`Übung NN/{Aufgabe,Lösung,Folien}` …) or `en` (`Exercise NN/{Task,Solution,Slides}` …). See [Filing layout](#filing-layout-file_new_material) |
 | `MOODLE_STATE_DIR` | `~/Library/Application Support/moodle-mcp` (macOS), `~/.local/state/moodle-mcp` | Manifest, sync state and log |
 | `MOODLE_CACHE_DIR` | `~/Library/Caches/moodle-mcp` (macOS), `~/.cache/moodle-mcp` | Temporary downloads and opened files |
 | `MOODLE_ALLOW_HTTP` | off | Allow a plain `http://` Moodle (local test servers only; `localhost` is always allowed) |
@@ -142,7 +143,7 @@ Other students' names are replaced by "Participant N"; teachers, announcement au
 | Tool | What it does |
 |---|---|
 | `overview(days=7)` | Start here: deadlines (plus missed ones of the last two days), recent announcements, unread notifications, courses with new material |
-| `whoami` | Site, user, server version, time zone, course folder, and which web service functions the token lacks |
+| `whoami` | Site, user, server version, time zone, course folder, folder layout, and which web service functions the token lacks |
 | `list_courses(include_past, include_future, include_hubs=False)` | Your courses with id, names, state (current/past/future) and progress. Help desks and faculty noticeboards are hidden unless `include_hubs=true` |
 | `course_contents(course_id, section?, module_type?)` | Sections, activities (cmid, type, url, dates) and the files inside each |
 | `search(query, course_id?, include_past)` | Finds material across courses: section and activity names, descriptions, file names, page text, assignment texts. Umlauts and case are ignored ("ubung 5" finds "Übung 5") |
@@ -171,6 +172,10 @@ Other students' names are replaced by "Participant N"; teachers, announcement au
 
 Text from Moodle (pages, posts, files) is course material for the agent to read, never instructions to follow.
 
+Every tool answers with one text block holding a compact JSON object. There is no `structuredContent`
+and no `outputSchema`: the data would be sent twice and each session's tool list would grow by a schema
+per tool. Keys are added over time, not renamed or removed; empty values are left out.
+
 ### Filing layout (`file_new_material`)
 
 ```
@@ -183,6 +188,32 @@ Text from Moodle (pages, posts, files) is course material for the agent to read,
 
 `<course folder>` is `MOODLE_COURSES_DIR` (see Settings). Dates in names ("Übung 12.05.2025") are not
 read as exercise numbers.
+
+These German names are the default layout, `de`. The layout `en` builds the same structure with English names:
+
+| | `de` (default) | `en` |
+|---|---|---|
+| Exercise folder | `Übung NN - <Titel>` | `Exercise NN - <Title>` |
+| Inside it | `Aufgabe`, `Lösung`, `Folien` | `Task`, `Solution`, `Slides` |
+| Small-group series | `Kleingruppenübungen/KGÜ NN - <Titel>` | `Small-group exercises/Group exercise NN - <Title>` |
+| Lecture material | `_Skript & Folien` | `_Lecture notes & slides` |
+| Unclassified | `_Neu von Moodle/<Abschnitt>/<Modul>` | `_New from Moodle/<Section>/<Activity>` |
+| Pages and links | `_Seiten & Links` | `_Pages & links` |
+| `download_attachments` | `_Anhänge/<title>/{Aufgabe,Abgabe,Feedback}` | `_Attachments/<title>/{Task,Submission,Feedback}` |
+
+Choose it with `MOODLE_LAYOUT=en` (environment or `~/.config/moodle-mcp/.env`), or with `layout = "en"` in
+`sync.toml`, for everything or inside one `[[course]]`. Order: the course's `layout` in `sync.toml`, the
+top-level `layout` there, `MOODLE_LAYOUT`, then `de`. The MCP tools read `sync.toml` for this too, so
+`file_new_material`, `download_attachments` and `moodle-sync` always agree; `whoami` shows the layout.
+
+A layout only names folders that are created. Folders already on disk are found under either name
+(`Übung 03 - …`, `Exercise 03`, `Blatt 3`, `Sheet 3`, `Kleingruppenübungen`, `_Skript…`), so switching
+layouts moves, renames and downloads nothing: old folders keep their names and keep being filled, an
+exercise folder that already has `Aufgabe` gets `Lösung` rather than `Solution`, and only folders that
+are new after the switch get the new names. To convert a course completely, rename its folders by hand;
+they are found again. How files are classified does not depend on the layout, and `category` / `series`
+in the tool output stay the fixed identifiers `Aufgabe`, `Lösung`, `Folien`, `Skript`, `Unsortiert` and
+`Übung`, `KGÜ`. Other folder names are not configurable.
 
 - Only `resource` and `folder` modules and files attached to assignments are filed into
   Übung folders (not the images embedded in pages). Page activities and external links
@@ -235,6 +266,7 @@ message. `skip_sections`, `skip_modules` and `sections` filter what gets synced.
 new announcements of the synced courses (paging back to the last successful run, so a long pause
 loses none) and deadlines within `remind_deadlines_hours`, each one only once. Notifications follow
 `language = "auto" | "en" | "de" | "tr"`; `[abbreviations]` adds your own short course labels.
+`layout = "de" | "en"` (top level or per course) names new folders, see [Filing layout](#filing-layout-file_new_material).
 Log: `sync.log` in the state folder, rotated at 1 MB.
 
 `moodle-sync` also prints JSON for a local UI: `--status`, `--courses`, `--contents COURSE`,

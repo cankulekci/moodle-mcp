@@ -5,7 +5,7 @@ import pytest
 from moodle_mcp import app, config, sync
 
 _ENV = ("MOODLE_TOKEN", "MOODLE_URL", "MOODLE_COURSES_DIR", "MOODLE_DERS_DIR", "MOODLE_EXTRA_DIRS",
-        "MOODLE_ALLOW_HTTP", "MOODLE_TIMEZONE", "MOODLE_SYNC_CONFIG", "LC_ALL", "LANG")
+        "MOODLE_ALLOW_HTTP", "MOODLE_TIMEZONE", "MOODLE_SYNC_CONFIG", "MOODLE_LAYOUT", "LC_ALL", "LANG")
 
 
 @pytest.fixture(autouse=True)

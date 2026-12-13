@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import config
+from . import layout as layouts
 from .calendar import action_events
 from .client import VERSION, MoodleClient, MoodleError, place_file_no_overwrite, sha256_file
 from .filing import Manifest, _section_labels, build_plan, execute_plan, manifest_key
@@ -53,8 +54,14 @@ DEFAULT_CONFIG = """\
 #   sections      = [1, 2]    only these top-level section numbers
 #   extract_zips  = true      unpack new .zip files next to them
 #   max_file_mb   = 300
+#   layout        = "en"      folder names for this course only (see below)
 # Files go to <folder>/Übung NN - Titel/{Aufgabe,Lösung,Folien}/ and
 # <folder>/Kleingruppenübungen/KGÜ NN - Titel/{Aufgabe,Lösung,Folien}/ (see README).
+
+# Names of NEW folders: "de" (above) or "en" (Exercise NN - Title/{Task,Solution,Slides}/ ...).
+# Existing folders keep their names and are still used. The MCP tools read this line too.
+# Without it: MOODLE_LAYOUT, else "de".
+# layout = "en"
 
 # Notify about deadlines that are this close (each deadline only once). 0 = off.
 remind_deadlines_hours = 48
@@ -109,6 +116,28 @@ def configured_courses(cfg: dict, errors: list[str] | None = None) -> list[dict]
             continue
         out.append({**c, "id": cid, "folder": str(c["folder"])})
     return out
+
+
+def layout_for(course_id: int | str | None = None, cfg: dict | None = None) -> layouts.Layout:
+    """Folder names for a course: its `layout` in sync.toml, else the top-level `layout` there,
+    else MOODLE_LAYOUT, else "de". Shared by moodle-sync and the MCP tools, so both file one
+    course the same way. Reads sync.toml only when it exists (never creates it); raises
+    config.ConfigError for a broken file or an unknown name rather than guess a layout."""
+    if cfg is None:
+        cfg = {}
+        if CONFIG_PATH.exists():
+            try:
+                with open(CONFIG_PATH, "rb") as fh:
+                    cfg = tomllib.load(fh)
+            except (OSError, tomllib.TOMLDecodeError) as e:
+                raise config.ConfigError(f"{CONFIG_PATH} cannot be read for its layout setting: {e}") from None
+    name = None
+    if course_id is not None:
+        for c in cfg.get("course") or []:
+            if isinstance(c, dict) and str(c.get("id")) == str(course_id) and c.get("layout"):
+                name = c["layout"]
+    name = name or cfg.get("layout")
+    return layouts.get(name) if name else layouts.configured()
 
 
 # --- notifications ---------------------------------------------------------------------
@@ -327,12 +356,12 @@ def _course_dir(folder: str) -> Path:
     return d if d.is_absolute() else config.courses_dir() / d
 
 
-def _plan_course(client: MoodleClient, course: dict, manifest: Manifest):
+def _plan_course(client: MoodleClient, course: dict, manifest: Manifest, layout: layouts.Layout | None = None):
     return build_plan(
         client, int(course["id"]), _course_dir(course["folder"]), sections=course.get("sections"),
         skip_sections=course.get("skip_sections"), skip_modules=course.get("skip_modules"),
         include_videos=course.get("include_videos", False), max_file_mb=course.get("max_file_mb", 300),
-        manifest=manifest,
+        manifest=manifest, layout=layout,
     )
 
 
@@ -373,12 +402,13 @@ def status() -> dict:
     for course in configured:
         cdir = _course_dir(course["folder"])
         try:
-            plan = _plan_course(client, course, manifest)
-        except MoodleError as e:
+            lay = layout_for(course["id"], cfg)
+            plan = _plan_course(client, course, manifest, lay)
+        except (MoodleError, config.ConfigError) as e:
             res["errors"].append(f"{course['folder']}: {e}")
             continue
         todo = [it for it in plan if it.status in ("new", "conflict", "updated")]
-        noted = sync_notes(client, course["id"], cdir, dry_run=True)
+        noted = sync_notes(client, course["id"], cdir, dry_run=True, layout=lay)
         if noted.get("error"):
             res["errors"].append(f"{course['folder']} notes: {noted['error']}")
         note_files = [{"path": i["path"], "size": 0, "status": i["status"]}
@@ -429,8 +459,9 @@ def run(dry_run: bool, baseline: bool, quiet_notify: bool) -> tuple[int, dict]:
         cid, folder = course["id"], course["folder"]
         course_dir = _course_dir(folder)
         try:
-            plan = _plan_course(client, course, manifest)
-        except MoodleError as e:
+            lay = layout_for(cid, cfg)
+            plan = _plan_course(client, course, manifest, lay)
+        except (MoodleError, config.ConfigError) as e:
             result["errors"].append(f"{folder}: {e}")
             continue
         todo = [it for it in plan if it.status in ("new", "conflict", "updated")]
@@ -457,7 +488,7 @@ def run(dry_run: bool, baseline: bool, quiet_notify: bool) -> tuple[int, dict]:
             lines.append(f"[{folder}] filed {len(rel)} new file(s)" + (":" if rel else ""))
             lines += [f"    {r}" for r in rel]
             manifest.set_folder(cid, folder)
-        noted = sync_notes(client, cid, course_dir, dry_run=dry_run)
+        noted = sync_notes(client, cid, course_dir, dry_run=dry_run, layout=lay)
         fresh = [i for i in noted.get("items", []) if i.get("status") in ("new", "updated")]
         if dry_run:
             for i in fresh:

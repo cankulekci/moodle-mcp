@@ -155,14 +155,16 @@ def download_attachments(
     discussion_id: Annotated[int | None, Field(description="Forum discussion whose attachments to save.")] = None,
     course_id: OptCourse = None,
     dest_dir: Annotated[str | None, Field(description=(
-        "Folder inside the user's course folder. Default: <course folder>/_Anhänge/<assignment or subject>."))] = None,
+        "Folder inside the user's course folder. Default: <course folder>/_Anhänge/<assignment or subject> "
+        "('_Attachments' with layout \"en\")."))] = None,
     include_submission: bool = True,
     include_feedback: bool = True,
 ) -> dict:
     """Save an assignment's files (task attachments, the user's submitted files, feedback files) or a
     forum discussion's attachments into the course folder. Never overwrites: identical files are
     skipped, different ones get ' (2)'."""
-    from .tools_courses import _assignment_by_id, _course_folder, _moodle_files, _rel
+    from .layout import pick
+    from .tools_courses import _assignment_by_id, _course_folder, _layout, _moodle_files, _rel
 
     if bool(assignment_id) == bool(discussion_id):
         raise ToolError("Pass either assignment_id or discussion_id.")
@@ -182,13 +184,16 @@ def download_attachments(
         rows = _moodle_files(None, None, None, discussion_id)
     if not rows:
         return {"saved": [], "note": "no files there"}
+    lay = _layout(int(cid) if cid else None)
     if dest_dir:
         root = resolve_local(dest_dir)
     elif cid:
-        root = _course_folder(int(cid)) / "_Anhänge" / safe_name(title, "Anhang")
+        root = pick(_course_folder(int(cid)), lay, "attachments") / safe_name(title, lay.attachment)
     else:
         raise ToolError("Pass course_id or dest_dir: the course of this discussion is unknown.")
-    sub = {"assignment": "Aufgabe", "submission": "Abgabe", "feedback": "Feedback", "forum": ""}
+    # existing Aufgabe/Abgabe/Feedback folders are reused whatever the layout
+    sub = {"assignment": pick(root, lay, "task").name, "submission": pick(root, lay, "submission").name,
+           "feedback": pick(root, lay, "feedback").name, "forum": ""}
     c = client()
     saved, skipped, errors = [], [], []
     with tempfile.TemporaryDirectory(prefix="att-", dir=config.cache_dir()) as tmp_name:
