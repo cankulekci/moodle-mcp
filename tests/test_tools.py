@@ -158,3 +158,53 @@ def test_launchd_uses_installed_entry_point(tmp_path, monkeypatch):
     (bindir / "moodle-sync").write_text("#!/bin/sh\n")
     monkeypatch.setattr(sync.sys, "executable", str(bindir / "python"))
     assert sync._sync_command() == [str(bindir / "moodle-sync")]
+
+
+def test_every_tool_sets_all_four_hints():
+    from moodle_mcp.server import mcp
+    for name, tool in mcp._tool_manager._tools.items():
+        a = tool.annotations
+        hints = (a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint)
+        assert None not in hints, name
+        if a.read_only_hint:
+            assert a.destructive_hint is False, name
+
+
+def test_read_material_leaves_nothing_on_disk(tmp_path, monkeypatch):
+    from moodle_mcp import tools_courses
+
+    class FakeClient:
+        def download_to_temp(self, fileurl, tmp_dir):
+            p = tmp_dir / "dl.part"
+            p.write_text("Blatt 3: Aufgabe 1")
+            return p, p.stat().st_size, "x"
+
+    seen = []
+    real = tools_courses.extract_text
+
+    def spy(path, max_chars, name=None):
+        seen.append(path)
+        return real(path, max_chars, name=name)
+
+    contents = [{"modules": [{"id": 5, "contents": [{"type": "file", "filename": "blatt3.txt", "fileurl": "u"}]}]}]
+    monkeypatch.setattr(tools_courses, "client", lambda: FakeClient())
+    monkeypatch.setattr(tools_courses, "_call", lambda fn, **kw: contents)
+    monkeypatch.setattr(tools_courses, "extract_text", spy)
+    out = tools_courses.read_material(course_id=1, filename="blatt3.txt")
+    assert out["text"] == "Blatt 3: Aufgabe 1"
+    assert out["filename"] == "blatt3.txt" and "path" not in out
+    assert seen and not seen[0].exists() and not seen[0].parent.exists()
+
+
+def test_place_unless_identical_skips_same_content(tmp_path):
+    from moodle_mcp.client import place_unless_identical, sha256_file
+    dest = tmp_path / "out" / "a.pdf"
+    dest.parent.mkdir()
+    dest.write_bytes(b"same")
+    tmp = tmp_path / "t1"
+    tmp.write_bytes(b"same")
+    assert place_unless_identical(tmp, dest, 4, sha256_file(tmp)) is None
+    assert not tmp.exists() and dest.read_bytes() == b"same"
+    tmp.write_bytes(b"diff")
+    final = place_unless_identical(tmp, dest, 4, sha256_file(tmp))
+    assert final.name == "a (2).pdf" and dest.read_bytes() == b"same"

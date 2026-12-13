@@ -14,13 +14,16 @@ TEXT_EXT = {
 MAX_CHARS = 40_000
 
 
-def extract_text(path: Path, max_chars: int = 12_000) -> dict:
-    """Return {text, truncated, pages?, kind}. Never raises for an unreadable file."""
+def extract_text(path: Path, max_chars: int = 12_000, name: str | None = None) -> dict:
+    """Return {text, truncated, pages?, kind}. Never raises for an unreadable file.
+
+    name: original file name, used for the type when path is a temp file."""
     limit = max(200, min(int(max_chars), MAX_CHARS))
     if not path.is_file():
         return {"ok": False, "error": f"not a file: {path}"}
-    ext = path.suffix.lower()
-    if path.name.lower().endswith(".tar.gz"):
+    fname = (name or path.name).lower()
+    ext = Path(fname).suffix
+    if fname.endswith(".tar.gz"):
         ext = ".tar.gz"
     try:
         if ext == ".pdf":

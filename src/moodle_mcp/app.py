@@ -28,7 +28,8 @@ Help-desk enrolments are hidden unless include_hubs."""
 
 mcp = MCPServer("moodle", instructions=INSTRUCTIONS)
 
-RO = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+# Every tool sets all four hints explicitly. RO tools leave nothing on disk.
+RO = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
 
 WRITE_LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
 

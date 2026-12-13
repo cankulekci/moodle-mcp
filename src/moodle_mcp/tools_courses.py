@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from . import config
 from .app import _call, _course_names, _courses_raw, _resolve_dir, _UPDATE_NAMES, client, mcp, RO, WRITE_LOCAL
-from .client import MoodleError, place_file_no_overwrite, sha256_file
+from .client import MoodleError, place_unless_identical
 from .extract import extract_text
 from .filing import build_plan, execute_plan, Manifest
 from .hubs import is_hub
@@ -165,8 +166,19 @@ def download_files(
     wanted_secs = set(sections or [])
     everything = not wanted_mods and not wanted_secs
     c = client()
-    tmp_dir = config.cache_dir() / "tmp"
     saved, skipped, errors = [], [], []
+    # Temp downloads live in a directory that is removed on exit; files at dest are never touched.
+    with tempfile.TemporaryDirectory(prefix="dl-", dir=config.cache_dir()) as tmp_name:
+        tmp_dir = Path(tmp_name)
+        _download_modules(c, data, dest_root, tmp_dir, wanted_mods, wanted_secs, everything, flat,
+                          include_videos, max_file_mb, saved, skipped, errors)
+    if not (saved or skipped or errors):
+        raise ToolError("Nothing matched: check module_ids/sections with course_contents.")
+    return {"dest_dir": str(dest_root), "saved": saved, "skipped": skipped, "errors": errors}
+
+
+def _download_modules(c, data, dest_root, tmp_dir, wanted_mods, wanted_secs, everything, flat,
+                      include_videos, max_file_mb, saved, skipped, errors) -> None:
     for sec in data:
         snum = sec.get("section")
         sec_dir = f"{snum:02d} - {safe_name(html_to_text(sec.get('name')), 'Abschnitt')}"
@@ -193,18 +205,11 @@ def download_files(
                 except MoodleError as e:
                     errors.append({"file": name, "error": str(e)})
                     continue
-                try:
-                    if dest.exists() and dest.stat().st_size == size and sha256_file(dest) == digest:
-                        skipped.append({"file": str(dest), "reason": "identical file exists"})
-                        continue
-                    final = place_file_no_overwrite(tmp, dest)
-                    saved.append({"path": str(final), "size": size, **({"note": "renamed, a different file existed"} if final != dest else {})})
-                finally:
-                    if tmp.exists():
-                        tmp.unlink()
-    if not (saved or skipped or errors):
-        raise ToolError("Nothing matched: check module_ids/sections with course_contents.")
-    return {"dest_dir": str(dest_root), "saved": saved, "skipped": skipped, "errors": errors}
+                final = place_unless_identical(tmp, dest, size, digest)
+                if final is None:
+                    skipped.append({"file": str(dest), "reason": "identical file exists"})
+                    continue
+                saved.append({"path": str(final), "size": size, **({"note": "renamed, a different file existed"} if final != dest else {})})
 
 
 @mcp.tool(annotations=RO)
@@ -369,7 +374,8 @@ def read_material(
     """Read a course file as text so you can work from it without opening it.
 
     Pass path (a file already on disk, absolute or under ~/Downloads/Ders) or course_id plus
-    filename or cmid (downloaded to the cache, not into the course folder). PDF and plain text.
+    filename or cmid (read from a temporary copy that is deleted afterwards; use
+    download_files to keep the file). PDF and plain text.
     Scanned PDFs come back empty. Does not submit anything."""
     if path:
         file_path = _resolve_dir(path) if not os.path.isabs(os.path.expanduser(path)) else Path(os.path.expanduser(path))
@@ -399,19 +405,13 @@ def read_material(
             break
     if not match:
         raise ToolError("File not found in that course. Use course_contents to see names.")
-    tmp_dir = config.cache_dir() / "tmp"
-    try:
-        tmp, _size, _digest = client().download_to_temp(match["fileurl"], tmp_dir)
-    except MoodleError as e:
-        raise ToolError(str(e)) from None
-    cache = config.cache_dir() / "read" / str(course_id)
-    cache.mkdir(parents=True, exist_ok=True)
-    dest = cache / safe_name(match.get("filename") or "file")
-    if dest.exists():
-        dest.unlink()
-    final = place_file_no_overwrite(tmp, dest)
-    result = extract_text(final, max_chars)
-    result["path"] = str(final)
+    with tempfile.TemporaryDirectory(prefix="read-") as tmp_dir:
+        try:
+            tmp, _size, _digest = client().download_to_temp(match["fileurl"], Path(tmp_dir))
+        except MoodleError as e:
+            raise ToolError(str(e)) from None
+        result = extract_text(tmp, max_chars, name=match.get("filename"))
+    result.pop("path", None)
     result["filename"] = nfc(match.get("filename") or "")
     result["course_id"] = course_id
     return result

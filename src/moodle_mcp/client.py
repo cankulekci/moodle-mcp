@@ -213,6 +213,15 @@ def place_file_no_overwrite(tmp: Path, dest: Path) -> Path:
             return candidate
 
 
+def place_unless_identical(tmp: Path, dest: Path, size: int, digest: str) -> Path | None:
+    """Place a downloaded temp file at dest (never overwriting). Returns None and drops
+    the temp file when dest already holds identical content."""
+    if dest.exists() and dest.stat().st_size == size and sha256_file(dest) == digest:
+        tmp.unlink()
+        return None
+    return place_file_no_overwrite(tmp, dest)
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:

@@ -127,7 +127,7 @@ Other settings (env or `.env`): `MOODLE_URL` (another Moodle) and `MOODLE_DERS_D
 | `vpl_status(course_id?)` | VPL activities with due dates. Submitted or not, grade and a short evaluation only when the token has `mod_vpl_*`; RWTHmoodle's mobile token currently does not, so there you get the activity list. No source code |
 | `attendance_status(course_id?)` | Attendance activities. Marked sessions only when the token has `mod_attendance_get_sessions`; RWTHmoodle's currently does not |
 | `notifications(days=14, unread_only)` | Moodle popup notifications (not the same as forum announcements) |
-| `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or downloaded to the cache. Scans come back empty |
+| `read_material(path? or course_id+filename)` | PDF or text of a file already on disk, or read from Moodle through a temporary copy that is deleted afterwards. Scans come back empty |
 
 ### Filing layout (`file_new_material`)
 
