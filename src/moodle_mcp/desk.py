@@ -130,6 +130,8 @@ def _config(a: dict) -> dict:
 
 
 def assignments(client: MoodleClient, course_ids: list[int]) -> dict:
+    if not course_ids:  # Moodle reads an empty list as "all courses ever enrolled in"
+        return {"ok": True, "errors": [], "assignments": []}
     res = client.call("mod_assign_get_assignments", courseids=course_ids)
     rows = [(course, a) for course in res.get("courses", []) for a in course.get("assignments", [])]
 

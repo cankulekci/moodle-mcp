@@ -21,7 +21,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 import httpx
 
@@ -272,10 +272,13 @@ class MoodleClient:
 
     # -- files -----------------------------------------------------------------
     def is_moodle_url(self, url: str) -> bool:
-        """Same scheme, host and (sub-)path as the configured Moodle."""
+        """Same scheme, host and (sub-)path as the configured Moodle. Not a path with ".." or "."
+        segments: the request would go to another path than the one checked here."""
         base = urlsplit(self.base_url)
         p = urlsplit(url)
         if (p.scheme.lower(), p.netloc.lower()) != (base.scheme.lower(), base.netloc.lower()):
+            return False
+        if any(segment in (".", "..") for segment in unquote(p.path).split("/")):
             return False
         return p.path.startswith(base.path.rstrip("/") + "/")
 
@@ -430,10 +433,24 @@ def place_file_no_overwrite(tmp: Path, dest: Path) -> Path:
     raise OSError(f"no free file name next to {dest}")
 
 
+def identical_copy(dest: Path, size: int, digest: str) -> Path | None:
+    """dest, or one of its "stem (2).ext", "stem (3).ext", ... copies, when it already holds
+    exactly this content."""
+    candidate = dest
+    for n in range(2, 10_000):
+        if not os.path.lexists(candidate):
+            return None
+        if candidate.is_file() and candidate.stat().st_size == size and sha256_file(candidate) == digest:
+            return candidate
+        candidate = _numbered(dest, n)
+    return None
+
+
 def place_unless_identical(tmp: Path, dest: Path, size: int, digest: str) -> Path | None:
-    """Place a downloaded temp file at dest (never overwriting). Returns None and drops
-    the temp file when dest already holds identical content."""
-    if dest.is_file() and dest.stat().st_size == size and sha256_file(dest) == digest:
+    """Place a downloaded temp file at dest (never overwriting). Returns None and drops the
+    temp file when dest, or a numbered copy an earlier call saved next to it, already holds
+    identical content: repeating a download adds nothing."""
+    if identical_copy(dest, size, digest):
         tmp.unlink(missing_ok=True)
         return None
     return place_file_no_overwrite(tmp, dest)

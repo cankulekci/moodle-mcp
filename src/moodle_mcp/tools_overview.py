@@ -23,9 +23,10 @@ def _part(fn, warnings: list[str], label: str, *args: Any, **kwargs: Any) -> Any
 def overview(
     days: Annotated[float, Field(gt=0, le=60, description="Deadlines ahead and news behind, in days.")] = 7,
 ) -> dict:
-    """Start here: deadlines in the next days (plus the last two days' missed ones), recent
-    announcements, unread notifications and which courses have new material. Each part can be
-    opened with its own tool (upcoming_deadlines, recent_posts, notifications, whats_new)."""
+    """Start here: deadlines in the next days (plus the last two days' missed ones; assignments
+    with the user's submission_status), recent announcements, unread notifications and which
+    courses have new material. Each part can be opened with its own tool (upcoming_deadlines,
+    recent_posts, notifications, whats_new)."""
     from .tools_calendar import upcoming_deadlines
     from .tools_courses import whats_new
     from .tools_coursework import notifications, recent_posts

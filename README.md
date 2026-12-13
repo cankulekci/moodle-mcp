@@ -142,7 +142,7 @@ Other students' names are replaced by "Participant N"; teachers, announcement au
 
 | Tool | What it does |
 |---|---|
-| `overview(days=7)` | Start here: deadlines (plus missed ones of the last two days), recent announcements, unread notifications, courses with new material |
+| `overview(days=7)` | Start here: deadlines (with your submission state; plus missed ones of the last two days), recent announcements, unread notifications, courses with new material |
 | `whoami` | Site, user, server version, time zone, course folder, folder layout, and which web service functions the token lacks |
 | `list_courses(include_past, include_future, include_hubs=False)` | Your courses with id, names, state (current/past/future) and progress. Help desks and faculty noticeboards are hidden unless `include_hubs=true` |
 | `course_contents(course_id, section?, module_type?)` | Sections, activities (cmid, type, url, dates) and the files inside each |
@@ -150,7 +150,7 @@ Other students' names are replaced by "Participant N"; teachers, announcement au
 | `read_material(path? or course_id+filename/cmid, assignment_id?, discussion_id?, pages?, offset?)` | Text of a PDF, Word, PowerPoint, Jupyter, HTML, text or code file, from disk or from Moodle through a temporary copy that is deleted afterwards. `pages="3-5"` for PDF/PPTX; a `.zip` is listed. Scans come back empty |
 | `course_pages(course_id, cmid?)` | Page activities and book chapters as plain text (Aufgabenstellung pages) |
 | `course_links(course_id)` | External links (url/LTI/Opencast), tagged for RWTH hosts: Opencast, Dynexite, Zoom, Jupyter, Git, Sciebo, RWTHonline |
-| `upcoming_deadlines(days=21, course_id?, include_overdue_days=0, include_timetable=False, types?)` | Deadlines in a window (assignments with your extension, VPL, quizzes, attendance). Regular lecture slots ("… [VO]") are hidden unless `include_timetable=true` |
+| `upcoming_deadlines(days=21, course_id?, include_overdue_days=0, include_timetable=False, types?, with_status=True)` | Deadlines in a window (assignments, VPL, quizzes, attendance). Assignment due dates say whether you handed in (`submission_status`) and show a granted extension (`extension_due`). Regular lecture slots ("… [VO]") are hidden unless `include_timetable=true` |
 | `calendar(course_id?, include_past_days=0, days?, query?, types?)` | Every calendar event: deadlines, quizzes, lectures, personal and group events. Not capped at 21 days or 50 items |
 | `export_calendar(days=120, course_id?)` | Saves the events as `moodle-calendar YYYY-MM-DD.ics` in the course folder for Apple/Google Calendar or Outlook |
 | `list_assignments(course_id?, only_open, with_status)` | Assignments with due date (your extension included) and your submission/grading status |
@@ -163,7 +163,7 @@ Other students' names are replaced by "Participant N"; teachers, announcement au
 | `course_progress(course_id?, only_incomplete)` | Activity completion: what is done and what is left |
 | `my_groups(course_id?)` | Your groups (tutorial, small group) and open group-choice activities |
 | `whats_new(days=7, course_id?)` | What changed per course: new/changed files, forum posts, submissions, grades (Moodle's update tracking; if that fails server-side, it falls back to file dates) |
-| `download_files(course_id, dest_dir?, module_ids?, sections?, flat?)` | Downloads activities or whole sections into the course folder. Identical files are skipped; a differing file gets `name (2).ext` |
+| `download_files(course_id, dest_dir?, module_ids?, sections?, flat?)` | Downloads activities or whole sections into the course folder. Identical files are skipped; a differing file gets `name (2).ext`, once: repeating the call adds nothing |
 | `file_new_material(course_id, course_folder?, dry_run=True, sections?, exclude_module_ids?, titles?, extract_zips?)` | Files new material into your layout (see below) |
 | `quiz_status(course_id?, only_pending)` | Never started / in progress / finished (or unknown), best grade, open–close window. Does not open an attempt |
 | `vpl_status(course_id?)` | VPL activities with due dates. Submitted or not, grade and a short evaluation only when the token has `mod_vpl_*`; RWTHmoodle's mobile token currently does not, so there you get the activity list. No source code |
@@ -299,6 +299,10 @@ moodle-sync --reply 456 --message "Danke!" --yes
 
 A refused write prints `{"ok": false, "errors": [...], "preview": {...}}` and exits with 2.
 The MCP tools never write to Moodle.
+
+`--yes` is a statement, not a check: with `allow_writes = true`, every program that can run commands as
+you, an agent with a shell included, can pass it. Leave `allow_writes` off unless you submit or reply
+through `moodle-sync` or an app that uses it.
 
 ## Development
 

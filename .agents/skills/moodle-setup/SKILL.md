@@ -31,7 +31,7 @@ uv tool install rwth-moodle-mcp
 
 The binary is `$(uv tool dir --bin)/moodle-mcp`. Call that path `BIN`. Use `BIN` in every registration below so a GUI app can find it. Do not register `uv run --directory`.
 
-Course files go to `~/Moodle` by default (or `~/Downloads/Ders` if that folder already exists). If the user wants another folder, put `MOODLE_COURSES_DIR=/absolute/path` into `~/.config/moodle-mcp/.env`, not into the MCP config. The other settings are listed in the README under Settings.
+Course files go to `~/Moodle` by default (or `~/Downloads/Ders` if that folder already exists). If the user wants another folder, put `MOODLE_COURSES_DIR=/absolute/path` into `~/.config/moodle-mcp/.env`, not into the MCP config. New folders get German names (`Übung 03/Aufgabe`); `MOODLE_LAYOUT=en` in the same file gives English ones. The other settings are listed in the README under Settings.
 
 ## 2. Token, in the user's terminal
 

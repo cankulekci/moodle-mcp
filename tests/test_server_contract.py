@@ -1,13 +1,15 @@
 """The MCP surface: tool list, annotations, error mapping, JSON output, privacy of names."""
 
 import asyncio
+import hashlib
 import json
 import time
+from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from moodle_mcp import activities, app, tools_calendar, tools_courses
+from moodle_mcp import activities, app, tools_calendar, tools_courses, tools_coursework
 from moodle_mcp.client import MoodleError
 from moodle_mcp.server import mcp
 
@@ -33,6 +35,9 @@ def test_tool_list_and_hints():
         assert None not in (a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint), name
         assert a.destructive_hint is False, name  # nothing deletes or overwrites
         assert a.read_only_hint is (name not in WRITES_LOCAL), name
+        # saving a file again adds nothing (test_repeating_a_local_write_adds_nothing); only
+        # grade_changes answers differently the second time, because it moves its snapshot on
+        assert a.idempotent_hint is (name != "grade_changes"), name
         assert t.description and len(t.description) > 40, name
         # one compact JSON text block: no outputSchema in every session's tool list (see CONTRIBUTING)
         assert t.output_schema is None, name
@@ -135,6 +140,22 @@ def test_other_students_become_participants(monkeypatch):
     assert authors.name(10, "Ben") == "Participant 2"
     assert authors.name(9, "Anna") == "Participant 1"
     assert authors.name(11, "Tutor", announcement=True) == "Tutor"
+
+
+def test_a_reply_to_an_announcement_is_not_named(monkeypatch):
+    thread = {"courseid": 1, "forumid": 20, "posts": [
+        {"id": 1, "subject": "Klausurtermin", "message": "<p>Am 12.2.</p>", "timecreated": NOW - 60, "parentid": None,
+         "author": {"id": 11, "fullname": "Tutor Tom"}},
+        {"id": 2, "subject": "Re: Klausurtermin", "message": "<p>Danke!</p>", "timecreated": NOW, "parentid": 1,
+         "author": {"id": 12, "fullname": "Anna Student"}},
+    ]}
+    fake = FakeClient({"mod_forum_get_discussion_posts": thread,
+                       "mod_forum_get_forums_by_courses": [{"id": 20, "type": "news"}]})
+    monkeypatch.setattr(app, "client", lambda: fake)
+    monkeypatch.setattr(app, "staff_ids", lambda ids: set())
+    monkeypatch.setattr(tools_coursework, "_call", lambda fn, **kw: fake.call(fn, **kw))
+    posts = tools_coursework.forum_discussion(discussion_id=3)["posts"]
+    assert [p["author"] for p in posts] == ["Tutor Tom", "Participant 1"] and "Anna" not in json.dumps(posts)
 
 
 ROWS = [
@@ -285,6 +306,127 @@ def test_calendar_course_filter_drops_personal_events(monkeypatch):
     assert len(rows) == 1 and "down" in warnings[0]
 
 
+def test_deadlines_carry_the_submission_state(monkeypatch):
+    def due(event_id, name, t, instance):
+        return {"id": event_id, "name": name, "timesort": t, "timestart": t, "courseid": 1, "modulename": "assign",
+                "instance": instance, "eventtype": "due"}
+
+    # Moodle's action events name the activity by its cmid, the older calendar events by the assignment id
+    action = [due(1, "Blatt 3", NOW - 7200, 104), due(2, "Blatt 4", NOW - 3600, 105), due(3, "Blatt 5", NOW + 3600, 106),
+              due(6, "Altes Blatt", NOW + 9000, 999),  # not among the assignments Moodle lists for these courses
+              {"id": 4, "name": "Quiz 1", "timesort": NOW + 7200, "courseid": 1, "modulename": "quiz", "instance": 104,
+               "eventtype": "close"}]
+    legacy = [due(5, "Blatt 6", NOW + 4000, 8), due(1, "Blatt 3", NOW - 7200, 4)]
+    sheets = [{"id": 4, "cmid": 104, "name": "Blatt 3", "duedate": NOW - 9000},  # the event carries my own, later date
+              {"id": 5, "cmid": 105}, {"id": 6, "cmid": 106}, {"id": 8, "cmid": 108},
+              {"id": 7, "cmid": 107, "name": "Testat", "duedate": NOW + 5400, "nosubmissions": 1}]  # no event at all
+    states = {
+        4: {"lastattempt": {"submission": {"status": "submitted", "timemodified": NOW - 86400}, "gradingstatus": "graded"}},
+        5: {"lastattempt": {"extensionduedate": NOW + 86400}},  # nothing handed in, but a later date of my own
+        6: MoodleError("no access", "accessexception"),
+        8: {"lastattempt": {"submission": {"status": "draft"}}},
+    }
+    asked = []
+
+    def status(assign_id):
+        asked.append(assign_id)
+        if isinstance(states[assign_id], Exception):
+            raise states[assign_id]
+        return states[assign_id]
+
+    monkeypatch.setattr(tools_calendar, "_course_names", lambda: {1: "GdI"})
+    monkeypatch.setattr(tools_calendar, "course_ids_for", lambda ref: [1])
+    monkeypatch.setattr(tools_calendar, "action_events", lambda call, s, e, cid=None: action)
+    monkeypatch.setattr(tools_calendar, "calendar_events", lambda call, s, e, cids: legacy)
+    monkeypatch.setattr(tools_calendar, "_all_assignments", lambda cids: [({"id": 1}, a) for a in sheets])
+    monkeypatch.setattr(tools_calendar, "client", lambda: FakeClient({}))
+    monkeypatch.setattr(tools_calendar, "submission_status", status)
+    res = tools_calendar.upcoming_deadlines(include_overdue_days=1)
+    # one row per assignment: the event's, or the assignment's own due date when there is no event
+    assert [e["name"] for e in res["events"]] == ["Blatt 3", "Blatt 4", "Blatt 5", "Blatt 6", "Testat", "Quiz 1", "Altes Blatt"]
+    by_name = {e["name"]: e for e in res["events"]}
+    done, extended, unknown = by_name["Blatt 3"], by_name["Blatt 4"], by_name["Blatt 5"]
+    assert done["submission_status"] == "submitted" and done["grading_status"] == "graded" and "overdue" not in done
+    assert done["assignment_id"] == 4 and done["submitted_at"]
+    assert extended["submission_status"] == "new" and extended["extension_due"] and "overdue" not in extended
+    assert "submission_status" not in unknown and "no access" in res["warnings"][0] and len(res["warnings"]) == 1
+    assert not {"assignment_id", "submission_status"} & by_name["Altes Blatt"].keys()
+    assert by_name["Blatt 6"]["submission_status"] == "draft" and by_name["Blatt 6"]["assignment_id"] == 8
+    assert by_name["Testat"]["no_online_submission"] is True and "submission_status" not in by_name["Testat"]
+    # asked once per assignment that takes submissions on Moodle: not the quiz, not the one handed in on paper
+    assert "submission_status" not in by_name["Quiz 1"] and sorted(asked) == [4, 5, 6, 8]
+
+    asked.clear()
+    plain = tools_calendar.upcoming_deadlines(include_overdue_days=1, with_status=False)
+    assert asked == [] and plain["events"][0]["overdue"] is True and "warnings" not in plain
+    tools_calendar.upcoming_deadlines(include_overdue_days=1, limit=1, offset=1)
+    assert asked == [5]  # one call per assignment on the returned page, not for the whole window
+
+
+class OneFile:
+    """Fake Moodle: one activity with one file."""
+
+    base_url = "https://moodle.example.org"
+    userid = 7
+    data = b"the sheet on Moodle"
+
+    def call(self, fn, **kw):
+        assert fn == "core_course_get_contents", fn
+        return [{"section": 1, "name": "Woche 1", "modules": [{"id": 11, "name": "Blatt 1", "modname": "resource", "contents": [
+            {"type": "file", "filename": "blatt.pdf", "filepath": "/", "filesize": len(self.data), "timemodified": 100,
+             "mimetype": "application/pdf", "fileurl": f"{self.base_url}/pluginfile.php/1/mod_resource/content/1/blatt.pdf"},
+        ]}]}]
+
+    def download_to_temp(self, url, tmp_dir, max_bytes=None):
+        part = tmp_dir / "download.part"
+        part.write_bytes(self.data)
+        return part, len(self.data), hashlib.sha256(self.data).hexdigest()
+
+
+def test_repeating_a_local_write_adds_nothing(monkeypatch, isolated):
+    """What idempotent_hint=True promises for the tools that save files: a second call leaves the
+    folder as it is, also when a different local file had the name and the first call saved 'name (2)'."""
+    fake = OneFile()
+    for module in (tools_courses, tools_coursework, tools_calendar):
+        monkeypatch.setattr(module, "client", lambda: fake)
+        monkeypatch.setattr(module, "resolve_course", lambda ref: 1 if ref else None)
+    monkeypatch.setattr(tools_courses, "_call", lambda fn, **kw: fake.call(fn, **kw))
+    course = isolated / "courses" / "gdi"
+
+    def names(folder):
+        return sorted(f.name for f in folder.iterdir())
+
+    sheet = course / "01 - Woche 1" / "Blatt 1" / "blatt.pdf"
+    sheet.parent.mkdir(parents=True)
+    sheet.write_bytes(b"my own file with that name")
+    first = tools_courses.download_files(course_id=1, dest_dir="gdi")
+    assert first["saved"][0]["path"].endswith("blatt (2).pdf")
+    again = tools_courses.download_files(course_id=1, dest_dir="gdi")
+    assert again["counts"] == {"saved": 0, "skipped": 1, "errors": 0}
+    assert names(sheet.parent) == ["blatt (2).pdf", "blatt.pdf"] and sheet.read_bytes() == b"my own file with that name"
+
+    rows = [{"filename": "blatt.pdf", "fileurl": fake.base_url + "/a/blatt.pdf", "source": "assignment"}]
+    monkeypatch.setattr(tools_courses, "_assignment_by_id", lambda aid, cid: ({"id": 1}, {"name": "Blatt 1"}))
+    monkeypatch.setattr(tools_courses, "_moodle_files", lambda *a: list(rows))
+    (course / "att" / "Aufgabe").mkdir(parents=True)
+    (course / "att" / "Aufgabe" / "blatt.pdf").write_bytes(b"an older sheet")
+    first = tools_coursework.download_attachments(assignment_id=4, dest_dir="gdi/att")
+    assert first["saved"][0]["path"] == "Aufgabe/blatt (2).pdf"
+    assert "saved" not in tools_coursework.download_attachments(assignment_id=4, dest_dir="gdi/att")
+    assert names(course / "att" / "Aufgabe") == ["blatt (2).pdf", "blatt.pdf"]
+
+    event = {"_t": NOW + 3600, "_id": 5, "_dur": 0, "_mod": 1, "course": "GdI", "name": "Abgabe", "type": "assign"}
+    monkeypatch.setattr(tools_calendar, "_collect", lambda *a, **kw: ([event], []))
+    saved = tools_calendar.export_calendar(dest_dir="gdi/cal")
+    assert saved["status"] == "saved"
+    name = Path(saved["path"]).name
+    Path(saved["path"]).write_text("edited by hand")  # the dated name is now taken by other content
+    second = tools_calendar.export_calendar(dest_dir="gdi/cal")
+    third = tools_calendar.export_calendar(dest_dir="gdi/cal")
+    assert second["status"] == "saved" and Path(second["path"]).name == name.replace(".ics", " (2).ics")
+    assert third == second | {"status": "unchanged, already saved"} and len(names(course / "cal")) == 2
+
+
 def test_ics_is_valid_and_stable():
     rows = [{"_t": 1797375540, "_id": 5, "_dur": 5400, "_mod": 1797000000, "course": "GdI",
              "name": "Klausur; Teil 1, Raum " + "Ü" * 60, "description": "Line 1\nLine 2", "type": "course",
@@ -303,7 +445,6 @@ def test_ics_is_valid_and_stable():
 def test_docs_match_the_package():
     import re
     import tomllib
-    from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]

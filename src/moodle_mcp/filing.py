@@ -543,7 +543,7 @@ def _still_on_disk(prev: dict, local_by_size: dict[int, list[Path]]) -> Path | N
     if dest and Path(dest).is_file():
         return Path(dest)
     size, digest = prev.get("size"), prev.get("sha256")
-    if size is None or not digest:
+    if not size or not digest:  # an empty file equals every other empty file: content finds nothing
         return None
     for p in local_by_size.get(int(size), []):
         try:
@@ -601,7 +601,8 @@ def execute_plan(
                 errors.append({"file": item.file, "error": str(e)})
                 continue
             try:
-                match = next((p for p in local_by_size.get(size, []) if _same_digest(p, digest)), None)
+                # not for empty files: any other empty file would count as "the same content"
+                match = next((p for p in local_by_size.get(size, []) if _same_digest(p, digest)), None) if size else None
                 if match:
                     item.status, item.reason, item.dest = "present", f"identical content already at {match}", str(match)
                     manifest.put(c.key, timemodified=c.timemodified, size=size, sha256=digest, dest=str(match),

@@ -174,3 +174,7 @@ def test_place_unless_identical_skips_same_content(tmp_path):
     tmp.write_bytes(b"diff")
     final = place_unless_identical(tmp, dest, 4, sha256_file(tmp))
     assert final.name == "a (2).pdf" and dest.read_bytes() == b"same"
+    # the same download again finds the copy the first call saved: no "a (3).pdf", "a (4).pdf", ...
+    tmp.write_bytes(b"diff")
+    assert place_unless_identical(tmp, dest, 4, sha256_file(tmp)) is None and not tmp.exists()
+    assert sorted(f.name for f in dest.parent.iterdir()) == ["a (2).pdf", "a.pdf"]

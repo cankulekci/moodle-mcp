@@ -140,6 +140,11 @@ def test_submission_is_checked_before_any_upload(moodle, upload, tmp_path):
     assert "allowed types" in desk.prepare_submission(typed, 5, [upload], None, True, False, [1])["errors"][0]
 
 
+def test_assignment_list_without_current_courses_is_empty(moodle):
+    assert desk.assignments(moodle, []) == {"ok": True, "errors": [], "assignments": []} and moodle.calls == []
+    assert [a["id"] for a in desk.assignments(moodle, [1])["assignments"]] == [5]
+
+
 def test_reply_checks(moodle, capsys):
     allow_writes()
     code, res = run_main(capsys, "--reply", "3", "--message", "   ", "--yes")

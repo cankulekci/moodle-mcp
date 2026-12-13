@@ -193,8 +193,12 @@ def test_classify_et1_kgue():
 
 
 def test_hub_and_link_kind():
-    assert is_hub("RWTHmoodle Hilfe")
+    assert is_hub("RWTHmoodle Hilfe") and is_hub("Hilfe zu RWTHmoodle")
     assert is_hub("Informationen für Studierende der Fakultät 6")
+    assert is_hub("Allgemeine Informationen") and is_hub("Allgemeine Informationen der Fakultät 6 [26ws]")
+    # real courses with that beginning are not hidden
+    assert not is_hub("Allgemeine Informationen zur Elektrotechnik 1")
+    assert not is_hub("Allgemeine Informationen zur Mechanik II", "AllgInfoMech2")
     assert not is_hub("(VU) Grundgebiete der Informatik 3 - Betriebssysteme")
     assert not is_hub("Höhere Mathematik 1")
     assert link_kind("https://video.rwth-aachen.de/engage/player/123") == "Opencast"

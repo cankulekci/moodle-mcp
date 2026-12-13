@@ -63,10 +63,15 @@ def test_empty_files_are_filed_too(tmp_path, monkeypatch):
     fake = Files({"leer.txt": b"", "a.pdf": b"A"})
     man = Manifest(tmp_path / "m.json")
     course = tmp_path / "c"
+    (course / "code").mkdir(parents=True)
+    (course / "code" / "__init__.py").write_bytes(b"")  # an unrelated empty file is not "the same file"
     plan = build_plan(fake, 1, course, manifest=man)
     assert {p.file for p in plan if p.status == "new"} == {"leer.txt", "a.pdf"}
     out = execute_plan(fake, plan, course, 1, dry_run=False, manifest=man)
     assert len(out["filed"]) == 2 and out["errors"] == []
+    assert {p.status for p in build_plan(fake, 1, course, manifest=man)} == {"present"}  # and only once
+    next(course.rglob("leer.txt")).unlink()
+    assert {p.file: p.status for p in build_plan(fake, 1, course, manifest=man)} == {"leer.txt": "new", "a.pdf": "present"}
 
 
 def test_lost_copy_is_fetched_again_and_moved_copy_is_found(tmp_path, monkeypatch):

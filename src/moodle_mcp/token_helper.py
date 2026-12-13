@@ -2,7 +2,7 @@
 
 Run this yourself in your own terminal:
 
-    uv run moodle-mcp-token
+    moodle-mcp-token          (from a git checkout: uv run moodle-mcp-token)
 
 Methods
   sso       (default for SSO sites like RWTHmoodle) — opens your default

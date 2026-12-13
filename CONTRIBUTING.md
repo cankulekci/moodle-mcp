@@ -35,7 +35,7 @@ CI (`.github/workflows/tests.yml`) runs ruff, pyflakes and the tests on Ubuntu a
 
 ## Releases
 
-1. Bump `version` in `pyproject.toml`.
+1. Bump `version` in `pyproject.toml`, run `uv lock`, and set the same version in `docs/index.html` (a test compares them).
 2. Move the Unreleased section in `CHANGELOG.md` to the new version with today's date.
 3. Tag `vX.Y.Z` and publish a GitHub release with those notes. That also publishes to PyPI (see below). A manual run of the publish workflow only publishes a commit that carries the `vX.Y.Z` tag.
 4. Users install with `uv tool install rwth-moodle-mcp` and update with `uv tool upgrade rwth-moodle-mcp`.

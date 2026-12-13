@@ -149,13 +149,17 @@ def test_file_urls_only_go_to_this_moodle():
     assert "token=" not in ws(f"{BASE}/webservice/pluginfile.php/1/f.pdf?token=zzz&x=1")
     for bad in ("https://evil.example.com/webservice/pluginfile.php/1/f.pdf",
                 "https://moodle.example.org.evil.com/webservice/pluginfile.php/1/f.pdf",
+                f"{BASE}/pluginfile.php/../admin/x", f"{BASE}/webservice/pluginfile.php/1/%2E%2e/%2e%2e/admin/x",
                 f"{BASE}/course/view.php?id=1", ""):
         with pytest.raises(MoodleError) as e:
             ws(bad)
         assert e.value.errorcode == "foreignurl"
     sub = MoodleClient("https://uni.example.org/moodle", "t", transport=httpx.MockTransport(lambda r: ok({})))
-    with pytest.raises(MoodleError):
-        sub._ws_file_url("https://uni.example.org/other/webservice/pluginfile.php/1/f.pdf")
+    for bad in ("https://uni.example.org/other/webservice/pluginfile.php/1/f.pdf",
+                "https://uni.example.org/moodle/webservice/pluginfile.php/../../../other/app"):  # leaves /moodle/
+        with pytest.raises(MoodleError):
+            sub._ws_file_url(bad)
+    assert sub._ws_file_url("https://uni.example.org/moodle/pluginfile.php/1/a..b/f.pdf").endswith("/1/a..b/f.pdf")
 
 
 def test_download_posts_the_token_and_returns_digest(tmp_path):

@@ -288,7 +288,7 @@ def recent_posts(
 
 @tool(RO)
 def forum_discussion(
-    discussion_id: int,
+    discussion_id: Annotated[int, Field(description="From recent_posts.")],
     offset: Offset = 0,
     limit: Annotated[int, Field(ge=1, le=200)] = 50,
 ) -> dict:
@@ -306,7 +306,8 @@ def forum_discussion(
         rows.append(compact({
             "post_id": p.get("id"),
             "when": fmt_ts(p.get("timecreated")),
-            "author": authors.name(who.get("id"), who.get("fullname"), announcement=news),
+            # the announcement itself is a teacher's; a reply to it may be a student's
+            "author": authors.name(who.get("id"), who.get("fullname"), announcement=news and not p.get("parentid")),
             "subject": html_to_text(p.get("subject")),
             "message": html_to_text(p.get("message"), 6000),
             "reply_to": p.get("parentid") or None,

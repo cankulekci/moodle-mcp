@@ -10,12 +10,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `moodle-sync --submit` and `--reply` ignored `--dry-run` and submitted for real. A dry run now only previews. Every write needs `allow_writes = true` in `sync.toml` (off in the template) and a confirmation for that write: the terminal prompt, or `--yes` after the user confirmed in a UI. A refused write prints JSON with the reason and a preview and exits with 2.
 - A token belongs to one site: a token from the environment or a `.env` file is only sent to the `MOODLE_URL` next to it. The Keychain is looked up per Moodle host.
 - `MOODLE_URL` must use https (plain http only for localhost, or with `MOODLE_ALLOW_HTTP=1`) and must not contain a user name or password.
-- File downloads send the token only to this Moodle's `webservice/pluginfile.php`. Other URLs are refused, `tokenpluginfile` links and `token=` parameters are rewritten, and a redirect to another host is followed without the token and only over https. Web service calls no longer follow redirects.
+- File downloads send the token only to this Moodle's `webservice/pluginfile.php`. Other URLs are refused (also paths with `..` segments), `tokenpluginfile` links and `token=` parameters are rewritten, and a redirect to another host is followed without the token and only over https. Web service calls no longer follow redirects.
 - Tokens are masked in every error message, and `token=`, `wstoken=`, `sesskey=` and `tokenpluginfile` tokens are masked in tool output.
 - Tools read and write only inside the course folder, the cache and `MOODLE_EXTRA_DIRS`. Symlinks are resolved first, and hidden files and folders (`.env`, `.git`, …) are refused.
 - Text hidden in Moodle HTML (`display:none`, `hidden`, `aria-hidden`, screen-reader-only classes, CSS rules, scripts) no longer reaches the agent, and the server instructions tell the agent that Moodle text is data, not instructions.
 - Zip extraction refuses archives with more than 20 000 entries or more than 2 GB unpacked, stops when an archive turns out larger than it claims, and never writes outside its folder.
-- Other students' names in forum posts and notifications become "Participant N". You, teachers and announcement authors keep their names.
+- Other students' names in forum posts and notifications become "Participant N". You, teachers and announcement authors keep their names; a reply under an announcement is treated like any other post.
 - macOS SSO capture: the URL handler gets only file paths as arguments, writes through a private temp file, accepts a callback only while the helper waits, and is unregistered afterwards. The token helper no longer echoes pasted text.
 - `moodle-sync` notifications pass their text to `osascript` as arguments, never inside the script.
 - State files (`grades.json`, `sync_state.json`, `.env`) are written atomically with mode 600.
@@ -26,13 +26,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Long results come in pages: `offset`, `limit` and `next_offset`.
 - `read_material` reads Word, PowerPoint, Jupyter notebooks, HTML and code, lists zip archives, selects PDF/PPTX `pages`, continues long texts at `offset`, and reads assignment and forum attachments (`assignment_id`, `discussion_id`).
 - `course_pages` includes book chapters.
+- `upcoming_deadlines` and `overview` say whether an assignment is handed in: assignment due dates carry `submission_status`, `submitted_at`, `grading_status` and, for a granted extension, `extension_due`. Handed-in work is no longer marked overdue. `with_status=false` skips the extra call per assignment.
 - Settings: `MOODLE_COURSES_DIR`, `MOODLE_EXTRA_DIRS`, `MOODLE_TIMEZONE`, `MOODLE_CACHE_DIR`, `MOODLE_ALLOW_HTTP`. The server also reads `~/.config/moodle-mcp/.env`.
 - `moodle-mcp --version` and `moodle-mcp --check`; `moodle-sync --version`; a `rwth-moodle-mcp` command so `uvx rwth-moodle-mcp` works.
 - `moodle-mcp-token --timeout`; `--forget` also removes the token from the `.env` files.
 - `moodle-sync`: `language = "auto" | "en" | "de" | "tr"` for notifications, `[abbreviations]` for short course labels, `--yes`, `--dry-run` previews for writes, `--size` for `--open`.
 - `whoami` reports the server version, the time zone, the course folder and the folder layout.
 - Folder layouts for filing: `de` (the default, unchanged) and `en` (`Exercise NN - Title/{Task,Solution,Slides}`, `Small-group exercises/Group exercise NN`, `_Lecture notes & slides`, `_New from Moodle`, `_Pages & links`, `_Attachments/<title>/{Task,Submission,Feedback}`). Set `MOODLE_LAYOUT=en`, or `layout = "en"` in `sync.toml` (top level or per course); `file_new_material`, `download_attachments` and `moodle-sync` all follow it. A layout only names new folders: existing ones are found under either name, so switching moves, renames and downloads nothing. `titles` also accepts `"Exercise 9"` / `"Group exercise 7"`.
-- About 110 offline tests: the HTTP client against a fake transport, token lookup, path confinement, text extraction, filing, notes, zip limits, the tool list and its hints, error messages, name privacy, calendar export, and the `moodle-sync` write gate.
+- More than 130 offline tests: the HTTP client against a fake transport, token lookup, path confinement, text extraction, filing, notes, zip limits, the tool list and its hints, error messages, name privacy, calendar export, and the `moodle-sync` write gate.
 
 ### Changed
 - Every tool now sets all four MCP hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) explicitly.
@@ -50,23 +51,24 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - A page that changed on Moodle was saved again on every run; now one copy is kept, and layout-only changes are ignored.
 - `false` and `0` were dropped from results ("not marked", "grade 0").
 - A failing course or forum no longer hides silently: results carry `warnings`.
-- Help desk detection ("RWTHmoodle Hilfe") and course names containing "Allgemeine Informationen".
+- Help desk detection: "Hilfe zu RWTHmoodle" is recognised, and real courses such as "Allgemeine Informationen zur Elektrotechnik 1" are no longer hidden as noticeboards.
 - Dates such as "Übung 12.05.2025" were read as exercise number 12.
 - The same-name check compared Moodle's name with the saved name, so files with characters like `:` were downloaded again.
 - The manifest could lose entries when the MCP server and `moodle-sync` saved at the same time.
-- Deadlines ignored a granted extension.
+- `list_assignments` ignored a granted extension; `upcoming_deadlines` now shows it as `extension_due`.
 - A course filter also showed personal and site events.
 - `read_material` picked the first of several matching files; it now asks which one. Unsupported or oversized files are refused before downloading.
 - Dry runs downloaded files.
 - Temporary folders could be left behind after an error.
 - Empty files were never filed.
+- Repeating `download_files`, `download_attachments` or `export_calendar` over a file that differs locally saved one more numbered copy every time (`a (2).pdf`, `a (3).pdf`, …). The copy from the first call is now recognised, so a repeated call adds nothing, as the tools' idempotent hint says.
 - A filed file that was deleted from disk was never fetched again; a moved one is now found by its content.
 - `quiz_status` reported "never" when Moodle did not answer; it now says "unknown". A closed quiz is no longer shown as open.
 - `attendance_status` could show another student's record.
 - `notifications(unread_only=true)` came back short; it now pages through Moodle.
 - Calendar export: lines are folded and text escaped as RFC 5545 requires, and an unchanged calendar produces an identical file.
 - Long file names lost their extension when shortened; Windows reserved names (`CON`, `NUL`, …) are prefixed.
-- `moodle-sync`: `--text` was dropped silently when the assignment does not accept online text; announcements older than the last five per forum were missed after a pause, and a failed check lost them; opened files were downloaded again every time and the previous cached copy was deleted; empty files were missing from `--contents`; the `id = 0` template entry caused a Moodle error; a broken `sync.toml` crashed `--status`; "Created sync.toml" was printed into the JSON output; `sync.log` grew without limit.
+- `moodle-sync`: `--text` was dropped silently when the assignment does not accept online text; announcements older than the last five per forum were missed after a pause, and a failed check lost them; opened files were downloaded again every time and the previous cached copy was deleted; empty files were missing from `--contents`; the `id = 0` template entry caused a Moodle error; a broken `sync.toml` crashed `--status`; "Created sync.toml" was printed into the JSON output; `sync.log` grew without limit; `--assignments` listed the assignments of every past course when no course is current.
 
 ## [0.1.4] - 2026-12-09
 
