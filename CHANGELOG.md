@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-13
 
 ### Security
 - `moodle-sync --submit` and `--reply` ignored `--dry-run` and submitted for real. A dry run now only previews. Every write needs `allow_writes = true` in `sync.toml` (off in the template) and a confirmation for that write: the terminal prompt, or `--yes` after the user confirmed in a UI. A refused write prints JSON with the reason and a preview and exits with 2.
