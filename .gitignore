@@ -10,5 +10,3 @@ __pycache__/
 *.pdf
 **/_Seiten & Links/
 .DS_Store
-# Mac app lives locally for now; not part of this repo
-macapp/

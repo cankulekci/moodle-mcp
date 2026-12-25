@@ -69,7 +69,7 @@ remind_deadlines_hours = 48
 announcements = true
 # Language of notifications: "en" (default), "de" or "tr".
 language = "en"
-# --submit and --reply (also used by MoodleDesk) change things on Moodle. They stay off
+# --submit and --reply change things on Moodle. They stay off
 # until you set this to true; each write then still needs a confirmation.
 allow_writes = false
 
@@ -94,7 +94,7 @@ def load_config() -> dict:
     if not CONFIG_PATH.exists():
         CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         CONFIG_PATH.write_text(DEFAULT_CONFIG, encoding="utf-8")
-        print(f"Created {CONFIG_PATH}", file=sys.stderr)  # stdout carries JSON for MoodleDesk
+        print(f"Created {CONFIG_PATH}", file=sys.stderr)  # keep stdout clean for JSON output
     try:
         with open(CONFIG_PATH, "rb") as fh:
             return tomllib.load(fh)

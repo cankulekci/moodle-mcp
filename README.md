@@ -284,7 +284,7 @@ Privacy & Security › Full Disk Access, or run `moodle-sync` yourself in a term
 
 Writing is off, and that is the recommended setting: `allow_writes = false` in `sync.toml` (the template
 has it, and a missing line means the same). While it is off, nothing is ever sent to Moodle: `--submit`,
-`--reply` and an app's Submit or Reply button (MoodleDesk uses these commands) answer
+`--reply` and a local UI's Submit or Reply button answer
 `writes to Moodle are off: set allow_writes = true in …` and exit with 2. `--dry-run` previews still work.
 Hand in and reply on the Moodle website instead.
 
